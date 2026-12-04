@@ -314,15 +314,18 @@ func ReadBridge(t *Tables, dir, speaks string) (*Bridge, []string, error) {
 // ReadSkills reads ontology/skills.yaml: the composition's own skills as deeds on classes. Each becomes a bridge whose
 // plugin is the domain; its host carries the deeds out. devices: the composition's folder, for each domain's verbs, and
 // for the bridge.yaml of each domain that has one (it is checked as any bridge is). A domain with both is an error:
-// one of them would be wrong.
+// one of them would be wrong. With no skills file, the bridge.yaml files alone.
 func ReadSkills(t *Tables, file, devices string) (map[string]*Bridge, []string, error) {
-	raw, err := os.ReadFile(file)
-	if err != nil {
-		return nil, nil, err
-	}
 	var doc map[string]yaml.Node
-	if err := yaml.Unmarshal(raw, &doc); err != nil {
+	raw, err := os.ReadFile(file)
+	switch {
+	case os.IsNotExist(err): // every domain carries its own bridge.yaml (nina-narratives' round 4 retired skills.yaml)
+	case err != nil:
 		return nil, nil, err
+	default:
+		if err := yaml.Unmarshal(raw, &doc); err != nil {
+			return nil, nil, err
+		}
 	}
 	out, why := map[string]*Bridge{}, []string{}
 	own, _ := filepath.Glob(filepath.Join(devices, "*", "bridge.yaml"))
