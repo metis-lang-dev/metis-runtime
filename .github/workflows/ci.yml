@@ -1,0 +1,64 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  METIS_LANG_COMMIT: dda72a8b5c3fc97caae5bf038fd59b06ad09f375   # the runtime internal/rt binds (metis-agent's pin at the split)
+
+jobs:
+  go:
+    runs-on: ubuntu-24.04      # ocaml-nox for metisc
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: metis-runtime
+      # public siblings the tests read (one level above the module)
+      - uses: actions/checkout@v4
+        with: {repository: metis-lang-dev/metispy, path: metispy}
+      - uses: actions/checkout@v4
+        with: {repository: metis-lang-dev/metis-catalog, path: metis-catalog}
+      - uses: actions/checkout@v4
+        with: {repository: metis-lang-dev/metis-worlds, path: metis-worlds}
+      - uses: actions/checkout@v4
+        with: {repository: metis-lang-dev/metis-agent, path: metis-agent}   # its py/: the Python side some tests run
+      - uses: actions/checkout@v4
+        with: {repository: metis-lang-dev/metis-lang, ref: '${{ env.METIS_LANG_COMMIT }}', path: metis-lang}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - name: Python for the tests' py side
+        run: |
+          pip install -e ./metispy
+          echo "METISPY=$GITHUB_WORKSPACE/metispy" >> "$GITHUB_ENV"
+          python -m venv metis-agent/py/.venv
+          metis-agent/py/.venv/bin/pip install -q -e ./metispy -e ./metis-catalog PyYAML==6.0.3 \
+            "metis-loop-sdk @ git+https://github.com/metis-lang-dev/metis-loop@sdk-v0.2.0#subdirectory=sdk"
+          metis-agent/py/.venv/bin/pip install -q --no-deps -e ./metis-agent/py
+      - name: metisc and libmetis_rt (the pin)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ocaml-nox
+          make -C metis-lang/src metisc
+          cmake -S metis-lang/runtime -B metis-lang/runtime/build > /dev/null
+          cmake --build metis-lang/runtime/build --target metis_rt -j4 > /dev/null
+          RT=$GITHUB_WORKSPACE/metis-lang/runtime/build
+          {
+            echo "METISC=$GITHUB_WORKSPACE/metis-lang/src/metisc"
+            echo "CGO_CFLAGS=-I$GITHUB_WORKSPACE/metis-lang/runtime/c"
+            echo "CGO_LDFLAGS=-L$RT -Wl,-rpath,$RT"
+            echo "LD_LIBRARY_PATH=$RT"
+          } >> "$GITHUB_ENV"
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: metis-runtime/go.mod
+          cache-dependency-path: metis-runtime/go.sum
+      - name: go vet
+        working-directory: metis-runtime
+        run: go vet ./...
+      - name: go build
+        working-directory: metis-runtime
+        run: go build ./...
+      - name: go test
+        working-directory: metis-runtime
+        run: go test -count=1 ./...
