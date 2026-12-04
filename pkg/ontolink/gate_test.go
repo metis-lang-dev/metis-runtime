@@ -927,3 +927,12 @@ func TestPluginsOnlyNeedsItsOntology(t *testing.T) {
 		t.Errorf("%v %v", g, err)
 	}
 }
+
+// With no skills.yaml (retired: every domain carries its own bridge.yaml), the bridge files alone.
+func TestReadSkillsWithNoSkillsFile(t *testing.T) {
+	dir := t.TempDir()
+	got, _, err := ReadSkills(&Tables{}, filepath.Join(dir, "skills.yaml"), dir)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("got %v, %v; want no bridges and no error", got, err)
+	}
+}
