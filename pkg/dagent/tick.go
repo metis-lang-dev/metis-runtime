@@ -106,7 +106,7 @@ func (p *Process) BuildComposition(c *Composition, seed uint64, caseName string)
 			}
 			d.Generic = d.Spec != nil
 		} else if n == c.Direct() {
-			d.NewHost = func() rt.Host { return &PassHost{} } // a director's world is the agent's lines
+			d.NewHost = func() rt.Host { return &PassHost{W: DirectorWeights} } // a director's world is the agent's lines
 		}
 		cs := caseName // a host of its own day (no card: the cooks, a director's pass host) is hosted
 		if d.NewHost != nil && !d.Generic && !d.OwnDay {
@@ -934,7 +934,19 @@ func (g gatedHost) OnEvent(name string, args []string) {
 type PassHost struct {
 	beat  int
 	queue []string
+	W     map[string]rt.WeightFunc // its weight ports (DirectorWeights)
 }
+
+// DirectorWeights price a director's weight ports. An ontology in the director declares w_remedy(deed, class): which
+// of the ways of helping with a cause is taken. Its base is flat, every way equally likely, as nina-narratives'
+// ontology/weights.py binds it for the SITL; a deployment may replace it (a notched overlay). A port not here is
+// refused at load, as any unbound port is.
+var DirectorWeights = map[string]rt.WeightFunc{
+	"w_remedy": func([]string, rt.Counts) float64 { return 1 },
+}
+
+// Weights: the director's ports (rt.Weighted).
+func (h *PassHost) Weights() map[string]rt.WeightFunc { return h.W }
 
 func (h *PassHost) Tick(map[string]int) ([]string, bool) {
 	h.beat++
