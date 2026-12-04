@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/metis-lang-dev/metis-agent/go/pkg/metishome"
-	"github.com/metis-lang-dev/metis-agent/go/pkg/portlink"
+	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
+	"github.com/metis-lang-dev/metis-runtime/pkg/portlink"
 )
 
 // Frame is what rides beside an atom: which room, which recipe, which timer, how long. The rules never see it.

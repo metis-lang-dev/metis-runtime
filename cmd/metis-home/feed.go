@@ -21,7 +21,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"github.com/metis-lang-dev/metis-agent/go/internal/workspace"
+	"github.com/metis-lang-dev/metis-runtime/internal/workspace"
 	"io"
 	"log"
 	"net"

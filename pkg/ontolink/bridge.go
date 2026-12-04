@@ -17,7 +17,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/metis-lang-dev/metis-agent/go/pkg/portlink"
+	"github.com/metis-lang-dev/metis-runtime/pkg/portlink"
 )
 
 // Tables are the ontology's relations as the director's image grounded them at its build: read from the image's own

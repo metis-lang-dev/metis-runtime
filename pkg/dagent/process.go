@@ -16,9 +16,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/metis-lang-dev/metis-agent/go/internal/catalog"
-	"github.com/metis-lang-dev/metis-agent/go/internal/host"
-	"github.com/metis-lang-dev/metis-agent/go/internal/rt"
+	"github.com/metis-lang-dev/metis-runtime/pkg/catalog"
+	"github.com/metis-lang-dev/metis-runtime/internal/host"
+	"github.com/metis-lang-dev/metis-runtime/internal/rt"
 )
 
 // HostEntry is a domain's Go host and, for a domain with its own agent

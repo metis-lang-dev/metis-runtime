@@ -15,7 +15,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/metis-lang-dev/metis-agent/go/internal/rt"
+	"github.com/metis-lang-dev/metis-runtime/internal/rt"
 )
 
 // Signal is one watch signal (py's dict).

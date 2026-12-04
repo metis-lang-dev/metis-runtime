@@ -12,7 +12,7 @@ import (
 )
 
 func golden(t *testing.T) []byte {
-	b, err := os.ReadFile("../../../../metispy/tests/goldens/artifact/plant.metis/tools.json")
+	b, err := os.ReadFile("../../../metispy/tests/goldens/artifact/plant.metis/tools.json")
 	if err != nil {
 		t.Skip("no metispy golden bundle with tools.json")
 	}

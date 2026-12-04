@@ -12,13 +12,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/metis-lang-dev/metis-agent/go/internal/host"
+	"github.com/metis-lang-dev/metis-runtime/internal/host"
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 )
 
 func homeWorld(t *testing.T) string {
-	for _, d := range []string{os.Getenv("METIS_HOME_WORLD"), "../../../../../nina-live/catalog", "../../../../metis-worlds-home/home", "../../../../metis-worlds/home"} {
+	for _, d := range []string{os.Getenv("METIS_HOME_WORLD"), "../../../../nina-live/catalog", "../../../metis-worlds-home/home", "../../../metis-worlds/home"} {
 		if d == "" {
 			continue
 		}

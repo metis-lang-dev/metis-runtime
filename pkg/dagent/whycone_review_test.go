@@ -3,7 +3,7 @@ package dagent
 import (
 	"testing"
 
-	"github.com/metis-lang-dev/metis-agent/go/internal/rt"
+	"github.com/metis-lang-dev/metis-runtime/internal/rt"
 )
 
 // The repeat rule keeps a ground rule's NEWEST firing in the cone, also when an older one is found first: the root

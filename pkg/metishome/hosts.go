@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/metis-lang-dev/metis-agent/go/internal/dagent"
-	"github.com/metis-lang-dev/metis-agent/go/internal/host"
-	"github.com/metis-lang-dev/metis-agent/go/internal/rt"
+	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
+	"github.com/metis-lang-dev/metis-runtime/internal/host"
+	"github.com/metis-lang-dev/metis-runtime/internal/rt"
 )
 
 // Host is a package's Go host supplied by the agent that serves it (nina-live's own domains: the

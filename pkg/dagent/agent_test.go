@@ -23,8 +23,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/metis-lang-dev/metis-agent/go/internal/host"
-	"github.com/metis-lang-dev/metis-agent/go/internal/rt"
+	"github.com/metis-lang-dev/metis-runtime/internal/host"
+	"github.com/metis-lang-dev/metis-runtime/internal/rt"
 )
 
 func testDomain(t *testing.T, d string) Domain {
@@ -59,7 +59,7 @@ func liveDay(t *testing.T, d string, trace, narrate bool) [][]byte {
 // liveDayFile: py's domain agent for domain d on the day testdata/days/<day>.jsonl
 func liveDayFile(t *testing.T, d, dayName string, trace, narrate bool) [][]byte {
 	python := venvPython(t)
-	tool, _ := filepath.Abs("../../../py/tools/dagent_fixtures.py")
+	tool, _ := filepath.Abs("../../../metis-agent/py/tools/dagent_fixtures.py")
 	day, _ := filepath.Abs("testdata/days/" + dayName + ".jsonl")
 	args := []string{tool, "--live", d, day}
 	if trace {

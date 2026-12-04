@@ -9,7 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 
-	"github.com/metis-lang-dev/metis-agent/go/internal/host"
+	"github.com/metis-lang-dev/metis-runtime/internal/host"
 )
 
 // Meta is a record's meta (the watch's).

@@ -39,7 +39,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/metis-lang-dev/metis-agent/go/internal/rt"
+	"github.com/metis-lang-dev/metis-runtime/internal/rt"
 )
 
 // HomeGrace is the beats a switched device is given before it is read back;

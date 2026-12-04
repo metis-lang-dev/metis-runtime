@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/metis-lang-dev/metis-agent/go/pkg/metishome"
-	"github.com/metis-lang-dev/metis-agent/go/pkg/portlink"
+	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
+	"github.com/metis-lang-dev/metis-runtime/pkg/portlink"
 )
 
 // Package is a plugin's rules as they are installed: built apart from hers, as the plugin's own image, and run on a

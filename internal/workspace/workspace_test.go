@@ -12,7 +12,7 @@ import (
 
 // The oracle: metispy's own drop and reader (the py venv beside go/), Python as the test only.
 func sdk(t *testing.T) string {
-	py, _ := filepath.Abs("../../../py/.venv/bin/python")
+	py, _ := filepath.Abs("../../../metis-agent/py/.venv/bin/python")
 	if _, err := os.Stat(py); err != nil {
 		t.Skip("no py venv (metispy, the oracle)")
 	}

@@ -16,7 +16,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/metis-lang-dev/metis-agent/go/internal/rt"
+	"github.com/metis-lang-dev/metis-runtime/internal/rt"
 	"gopkg.in/yaml.v3"
 )
 

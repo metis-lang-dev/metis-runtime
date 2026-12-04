@@ -8,7 +8,7 @@ package metishome
 
 import (
 	"fmt"
-	"github.com/metis-lang-dev/metis-agent/go/internal/host"
+	"github.com/metis-lang-dev/metis-runtime/internal/host"
 	"os"
 	"path/filepath"
 	"strings"

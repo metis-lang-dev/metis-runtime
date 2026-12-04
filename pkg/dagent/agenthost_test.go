@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/metis-lang-dev/metis-agent/go/internal/host"
+	"github.com/metis-lang-dev/metis-runtime/internal/host"
 )
 
 func TestTheAgentHostIsPys(t *testing.T) {

@@ -16,8 +16,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/metis-lang-dev/metis-agent/go/internal/host"
-	"github.com/metis-lang-dev/metis-agent/go/internal/rt"
+	"github.com/metis-lang-dev/metis-runtime/internal/host"
+	"github.com/metis-lang-dev/metis-runtime/internal/rt"
 )
 
 // Domain is what an agent is built from: the domain package's parts as the

@@ -15,7 +15,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/metis-lang-dev/metis-agent/go/internal/catalog"
+	"github.com/metis-lang-dev/metis-runtime/pkg/catalog"
 )
 
 func copyTree(t *testing.T, src, dst string) {
@@ -42,7 +42,7 @@ func copyTree(t *testing.T, src, dst string) {
 }
 
 func venvPython(t *testing.T) string {
-	py, _ := filepath.Abs("../../../py/.venv/bin/python")
+	py, _ := filepath.Abs("../../../metis-agent/py/.venv/bin/python")
 	if _, err := os.Stat(py); err != nil {
 		t.Skip("no py venv (the emitter runs there)")
 	}

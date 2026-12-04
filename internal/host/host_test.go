@@ -15,7 +15,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/metis-lang-dev/metis-agent/go/internal/rt"
+	"github.com/metis-lang-dev/metis-runtime/internal/rt"
 )
 
 type call struct {

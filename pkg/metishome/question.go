@@ -3,7 +3,7 @@ package metishome
 import (
 	"fmt"
 
-	"github.com/metis-lang-dev/metis-agent/go/internal/dagent"
+	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
 )
 
 // ErrDirectorBusy: the director is routing: ask again at a later beat. ErrDirectorFailed: it did not answer (never a

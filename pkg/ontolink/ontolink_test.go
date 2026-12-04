@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/metis-lang-dev/metis-agent/go/pkg/portlink"
+	"github.com/metis-lang-dev/metis-runtime/pkg/portlink"
 )
 
 // ONTOLINK_NARRATIVES names a nina-narratives checkout with ontology/, devices/ and plugins/kitchen; METISC the

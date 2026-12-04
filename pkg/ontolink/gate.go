@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/metis-lang-dev/metis-agent/go/pkg/metishome"
+	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 )
 
 // Gate is the link as metishome's gate: each call is asked of the composition's own director before its package's

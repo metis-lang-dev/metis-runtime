@@ -31,9 +31,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/metis-lang-dev/metis-agent/go/internal/catalog"
-	"github.com/metis-lang-dev/metis-agent/go/internal/host"
-	"github.com/metis-lang-dev/metis-agent/go/internal/rt"
+	"github.com/metis-lang-dev/metis-runtime/pkg/catalog"
+	"github.com/metis-lang-dev/metis-runtime/internal/host"
+	"github.com/metis-lang-dev/metis-runtime/internal/rt"
 )
 
 // Optional host faces the tick reads (on the host itself, or an AgentHost's Inner).

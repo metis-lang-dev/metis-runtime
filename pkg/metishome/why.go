@@ -4,7 +4,7 @@ package metishome
 // domain, its shell's run (the reply's ref.run), its number in that run (ref.seq) and its rule (ref.event): all four
 // are checked, and anything that differs is refused with its reason, never answered with a nearby row.
 
-import "github.com/metis-lang-dev/metis-agent/go/internal/dagent"
+import "github.com/metis-lang-dev/metis-runtime/pkg/dagent"
 
 // The answer's types: data, no text.
 type (

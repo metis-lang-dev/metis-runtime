@@ -12,8 +12,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/metis-lang-dev/metis-agent/go/internal/host"
-	"github.com/metis-lang-dev/metis-agent/go/internal/rt"
+	"github.com/metis-lang-dev/metis-runtime/internal/host"
+	"github.com/metis-lang-dev/metis-runtime/internal/rt"
 )
 
 // MirrorRow is py's mirror row (one domain).

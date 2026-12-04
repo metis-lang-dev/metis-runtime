@@ -24,7 +24,7 @@ import (
 func langDir(t *testing.T) string {
 	d := os.Getenv("METIS_LANG_DIR")
 	if d == "" {
-		d, _ = filepath.Abs("../../../../metis-lang")
+		d, _ = filepath.Abs("../../../metis-lang")
 	}
 	if _, err := os.Stat(filepath.Join(d, "runtime/c/metis_rt.h")); err != nil {
 		t.Skipf("no metis-lang checkout at %s (METIS_LANG_DIR)", d)
@@ -35,7 +35,7 @@ func langDir(t *testing.T) string {
 func metispyDir(t *testing.T) string {
 	d := os.Getenv("METISPY")
 	if d == "" {
-		d, _ = filepath.Abs("../../../../metispy")
+		d, _ = filepath.Abs("../../../metispy")
 	}
 	if _, err := os.Stat(filepath.Join(d, "tests/goldens/live")); err != nil {
 		t.Skipf("no metispy checkout at %s (METISPY): the domains' goldens are private", d)
@@ -520,7 +520,7 @@ func TestTheHandle(t *testing.T) {
 	// an artifact as the emitter publishes it: a symlink to a version dir
 	py := os.Getenv("METISPY")
 	if py == "" {
-		py, _ = filepath.Abs("../../../../metispy")
+		py, _ = filepath.Abs("../../../metispy")
 	}
 	src := filepath.Join(py, "tests/goldens/artifact/plant.metis")
 	if _, err := os.Stat(src); err != nil {

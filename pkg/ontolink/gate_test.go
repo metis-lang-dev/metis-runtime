@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/metis-lang-dev/metis-agent/go/pkg/metishome"
-	"github.com/metis-lang-dev/metis-agent/go/pkg/portlink"
+	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
+	"github.com/metis-lang-dev/metis-runtime/pkg/portlink"
 )
 
 // gateRig: the gate on the real director, asked as the service would ask it.

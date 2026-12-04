@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-const root = "../../../../metis-catalog"
+const root = "../../../metis-catalog"
 
 func TestScanTheCatalog(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(root, "domains/dog/domain.yaml")); err != nil {
@@ -43,7 +43,7 @@ func TestScanTheCatalog(t *testing.T) {
 }
 
 func TestListIsTheLoaders(t *testing.T) {
-	py := "../../../py/.venv/bin/python"
+	py := "../../../metis-agent/py/.venv/bin/python"
 	if _, err := os.Stat(py); err != nil {
 		t.Skip("no py venv")
 	}
@@ -127,7 +127,7 @@ func TestThePackageShape(t *testing.T) {
 
 // the CATALOG widget is the loop SDK's: its directory, as the SDK names it
 func TestWidgetDirIsTheSDKs(t *testing.T) {
-	py := "../../../py/.venv/bin/python"
+	py := "../../../metis-agent/py/.venv/bin/python"
 	if _, err := os.Stat(py); err != nil {
 		t.Skip("no py venv")
 	}
@@ -203,7 +203,7 @@ func TestRootIsTheEnvElseTheConfigElseTheCwd(t *testing.T) {
 
 // -pkg NAME resolves through metispy (python -m metis.catalog find): the root's, else METIS_HOME's.
 func TestFindIsMetispysPackageRule(t *testing.T) {
-	py := "../../../py/.venv/bin/python"
+	py := "../../../metis-agent/py/.venv/bin/python"
 	if _, err := os.Stat(py); err != nil {
 		t.Skip("no py venv")
 	}
@@ -230,7 +230,7 @@ func TestFindIsMetispysPackageRule(t *testing.T) {
 // root's, marked shared, their paths absolute: py's listing (metis.catalog
 // list --consoles with no root given) row for row (release-r02 step 1b, D3).
 func TestListHoldsMetisHomesPackagesAsPysListing(t *testing.T) {
-	py := "../../../py/.venv/bin/python"
+	py := "../../../metis-agent/py/.venv/bin/python"
 	if _, err := os.Stat(py); err != nil {
 		t.Skip("no py venv")
 	}

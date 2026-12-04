@@ -12,8 +12,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/metis-lang-dev/metis-agent/go/internal/host"
-	"github.com/metis-lang-dev/metis-agent/go/internal/rt"
+	"github.com/metis-lang-dev/metis-runtime/internal/host"
+	"github.com/metis-lang-dev/metis-runtime/internal/rt"
 )
 
 // Worlder is a host with its own world face (py: the inner host's world(lines)):

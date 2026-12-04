@@ -14,7 +14,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/metis-lang-dev/metis-agent/go/pkg/portlink"
+	"github.com/metis-lang-dev/metis-runtime/pkg/portlink"
 )
 
 // Readings is where an installed plugin's rules get what they read of the world: a tool of the plugin's own MCP

@@ -22,7 +22,7 @@ import (
 func catalogDir(t *testing.T) string {
 	d := os.Getenv("METIS_CATALOG")
 	if d == "" {
-		d, _ = filepath.Abs("../../../../metis-catalog")
+		d, _ = filepath.Abs("../../../metis-catalog")
 	}
 	if _, err := os.Stat(filepath.Join(d, "domains")); err != nil {
 		t.Skipf("no metis-catalog checkout at %s (METIS_CATALOG)", d)
@@ -83,7 +83,7 @@ func asJSON(t *testing.T, v any) any {
 func metispyDir(t *testing.T) string {
 	d := os.Getenv("METISPY")
 	if d == "" {
-		d, _ = filepath.Abs("../../../../metispy")
+		d, _ = filepath.Abs("../../../metispy")
 	}
 	if _, err := os.Stat(filepath.Join(d, "tests/goldens/artifact")); err != nil {
 		t.Skipf("no metispy checkout at %s (METISPY)", d)

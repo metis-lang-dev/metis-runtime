@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/metis-lang-dev/metis-agent/go/internal/rt"
+	"github.com/metis-lang-dev/metis-runtime/internal/rt"
 )
 
 func TestMain(m *testing.M) {

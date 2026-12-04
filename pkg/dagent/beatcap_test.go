@@ -63,7 +63,7 @@ func TestABeatThatNeverSettlesStopsAtItsCapAsPys(t *testing.T) {
 
 	// py's stream: its domain agent on the same catalog
 	cmd := exec.Command(python, "-m", "metis_agent.domain_agent", "--domain", "plant", "--case", "replay", "--consult", "template")
-	cmd.Dir, _ = filepath.Abs("../../../py")
+	cmd.Dir, _ = filepath.Abs("../../../metis-agent/py")
 	cmd.Env = append(os.Environ(), "METIS_CATALOG="+root)
 	cmd.Stdin = strings.NewReader(strings.Join(ins, "\n") + "\n")
 	var stderr bytes.Buffer

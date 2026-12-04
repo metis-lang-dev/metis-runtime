@@ -3,7 +3,7 @@ package rt
 // The bundle's tools.json (the REPL API's declarations) is read by the
 // pure package repltools; the runtime keeps it as Program.Tools.
 
-import "github.com/metis-lang-dev/metis-agent/go/internal/repltools"
+import "github.com/metis-lang-dev/metis-runtime/pkg/repltools"
 
 // Tool is one REPL API verb (repltools.Tool).
 type Tool = repltools.Tool

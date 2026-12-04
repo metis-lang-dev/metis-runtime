@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/metis-lang-dev/metis-agent/go/internal/host"
+	"github.com/metis-lang-dev/metis-runtime/internal/host"
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 )
 
