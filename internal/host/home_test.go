@@ -193,6 +193,14 @@ func TestHomeADeclinedCommandDoesNotHoldTheReading(t *testing.T) {
 	}
 }
 
+func TestHomeAnUnboundRoleDoesNotReportProviderFailure(t *testing.T) {
+	w, _ := simWorld(t)
+	v := NewHomeView("lights", w)
+	if err := v.OnEventResult("light_off", []string{"unbound"}); err != nil {
+		t.Fatalf("the home has no provider outcome for an unbound role, got %v", err)
+	}
+}
+
 func TestHomeVacantOffActuatesTheLightNotTheRoom(t *testing.T) {
 	w, s := simWorld(t)
 	s.Lights["l1"].lit = true

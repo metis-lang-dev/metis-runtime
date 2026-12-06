@@ -1414,7 +1414,7 @@ func (v *HomeView) OnEventResult(name string, args []string) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("I couldn't identify the device for that command.")
+	return nil
 }
 
 // Observe: the home has no sensor face of its own (the readings are corrected each beat).
