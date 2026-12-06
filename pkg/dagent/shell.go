@@ -21,9 +21,10 @@ const Done = "(done)"
 
 // FiredRow is one fired or applied row (py: (kind, stage, ev)).
 type FiredRow struct {
-	Kind  string // clause | link | exo
-	Stage string // the stage it fired in
-	Ev    rt.Event
+	Kind        string // clause | link | exo
+	Stage       string // the stage it fired in
+	Ev          rt.Event
+	dispatchErr error
 }
 
 // Shell is the session over one runtime.
@@ -173,9 +174,9 @@ func (s *Shell) Sample() (string, bool, error) {
 	if err := s.syncStage(); err != nil {
 		return "", false, err
 	}
-	s.addRow(FiredRow{ev.Kind, stage, ev})
+	s.addRow(FiredRow{Kind: ev.Kind, Stage: stage, Ev: ev})
 	if s.Plugin != nil {
-		s.Plugin.OnEvent(ev.Name, ev.Args)
+		s.Rows[len(s.Rows)-1].dispatchErr = rt.Deliver(s.Plugin, ev.Name, ev.Args)
 	}
 	return ev.Name, true, s.check()
 }
@@ -218,7 +219,7 @@ func (s *Shell) Tick(quietRows bool) (string, bool, error) {
 	if err := s.syncStage(); err != nil {
 		return "", false, err
 	}
-	s.addRow(FiredRow{"exo", stage, ev})
+	s.addRow(FiredRow{Kind: "exo", Stage: stage, Ev: ev})
 	return ev.Name, true, s.check()
 }
 
@@ -310,7 +311,7 @@ func (s *Shell) Adopt(by string, diff map[string]int) (string, error) {
 	if err := s.syncStage(); err != nil {
 		return "", err
 	}
-	s.addRow(FiredRow{"exo", stage, ev})
+	s.addRow(FiredRow{Kind: "exo", Stage: stage, Ev: ev})
 	return ev.Name, s.check()
 }
 

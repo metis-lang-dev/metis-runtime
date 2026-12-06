@@ -284,8 +284,12 @@ func (a *AgentHost) Tick(counts map[string]int) ([]string, bool) {
 // OnEvent is the OUTPUT face: the catalog host actuates; a command's
 // payload rides with the event that consumed it.
 func (a *AgentHost) OnEvent(name string, args []string) {
+	_ = a.OnEventResult(name, args)
+}
+
+func (a *AgentHost) OnEventResult(name string, args []string) error {
 	if a.Gate != nil && !a.Gate(name) {
-		return
+		return nil
 	}
 	var payload map[string]any
 	if a.LastConsume != nil {
@@ -314,10 +318,11 @@ func (a *AgentHost) OnEvent(name string, args []string) {
 	for _, x := range a.Inner.Due() {
 		before[x] = true
 	}
+	var dispatchErr error
 	if p, ok := a.Inner.(Payloaded); ok {
 		p.OnPayload(name, args, payload)
 	} else {
-		a.Inner.OnEvent(name, args)
+		dispatchErr = rt.Deliver(a.Inner, name, args)
 	}
 	if a.LiveCase {
 		due := a.Inner.Due()
@@ -329,6 +334,7 @@ func (a *AgentHost) OnEvent(name string, args []string) {
 		}
 		a.Inner.SetDue(due)
 	}
+	return dispatchErr
 }
 
 func contains(xs []string, s string) bool {

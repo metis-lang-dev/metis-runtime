@@ -22,6 +22,16 @@ type Host interface {
 	Restore(json.RawMessage) error
 }
 
+// Deliver is the output face with an optional, user-facing dispatch failure.
+// The rule still fired. A failure says that the host could not carry its effect out.
+func Deliver(h Host, name string, args []string) error {
+	if h, ok := h.(interface{ OnEventResult(string, []string) error }); ok {
+		return h.OnEventResult(name, args)
+	}
+	h.OnEvent(name, args)
+	return nil
+}
+
 // Weighted is a host with weight ports: its bindings, port by port (agent/
 // py's bind(reg)).
 type Weighted interface {

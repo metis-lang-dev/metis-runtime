@@ -1355,6 +1355,11 @@ func (v *HomeView) Sync(counts map[string]int) []string {
 
 // OnEvent is the OUTPUT face: the fired rule's name is the command.
 func (v *HomeView) OnEvent(name string, args []string) {
+	_ = v.OnEventResult(name, args)
+}
+
+// OnEventResult reports dispatch separately from the rule that requested it.
+func (v *HomeView) OnEventResult(name string, args []string) error {
 	v.W.mu.Lock()
 	defer v.W.mu.Unlock()
 	base, _, _ := strings.Cut(name, "[")
@@ -1371,37 +1376,45 @@ func (v *HomeView) OnEvent(name string, args []string) {
 		// redesign, step 3), whatever routes the wishes
 		v.W.conclude("mode", scene, base)
 		if v.W.Composed {
-			return
+			return nil
 		}
 		v.W.FanOut(scene)
-		return
+		return nil
 	case "mood_set", "mood_change":
 		if len(args) > 0 {
 			v.W.conclude("mood", args[0], base)
 		}
-		return
+		return nil
 	case "ir_send":
 		if len(args) >= 2 {
 			v.W.Back.IR(args[0], args[1])
 		}
-		return
+		return nil
 	}
 	a, ok := homeActs[base]
 	if !ok {
-		return
+		return nil
 	}
 	section := map[string]string{"light": "lights", "unit": "units", "tv": "tvs"}[a.kind]
 	roles := v.W.M.section(section)
 	for _, x := range args { // a rule's args are its variables, in its order
 		if contains(roles, x) {
-			v.W.Back.Do(a.kind, x, a.op, a.value)
+			if !v.W.Back.Do(a.kind, x, a.op, a.value) {
+				device := "that device"
+				_, words := v.W.M.HandleWords()
+				if len(words[x]) > 0 {
+					device = words[x][0]
+				}
+				return fmt.Errorf("The device provider did not acknowledge the command for %s.", device)
+			}
 			v.hold[x] = v.beat + HomeGrace
 			if a.kind == "unit" && (a.op == "on" || a.op == "off") { // the world's prediction, unconfirmed for the grace
 				v.W.commanded[x] = homeCmd{a.op == "on", v.beat + HomeGrace}
 			}
-			return
+			return nil
 		}
 	}
+	return fmt.Errorf("I couldn't identify the device for that command.")
 }
 
 // Observe: the home has no sensor face of its own (the readings are corrected each beat).

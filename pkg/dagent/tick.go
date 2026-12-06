@@ -31,9 +31,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/metis-lang-dev/metis-runtime/pkg/catalog"
 	"github.com/metis-lang-dev/metis-runtime/internal/host"
 	"github.com/metis-lang-dev/metis-runtime/internal/rt"
+	"github.com/metis-lang-dev/metis-runtime/pkg/catalog"
 )
 
 // Optional host faces the tick reads (on the host itself, or an AgentHost's Inner).
@@ -922,9 +922,14 @@ type gatedHost struct {
 }
 
 func (g gatedHost) OnEvent(name string, args []string) {
+	_ = g.OnEventResult(name, args)
+}
+
+func (g gatedHost) OnEventResult(name string, args []string) error {
 	if g.allow(name) {
-		g.Host.OnEvent(name, args)
+		return rt.Deliver(g.Host, name, args)
 	}
+	return nil
 }
 
 // ---- the director's default host: no world of its own ----

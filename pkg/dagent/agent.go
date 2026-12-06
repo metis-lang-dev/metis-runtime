@@ -787,19 +787,28 @@ func (a *Agent) signal(s Signal) ([]Reply, error) {
 		if a.D.Voice == "own" {
 			line, objects = a.Replier.Line(ev.Name)
 		}
-		text := a.narrate(Fragment{Path: a.Name, Seq: k, Beat: beat, Kind: "event",
-			Ref: eventRef(ev.Name, cons, prod, pers, a.Replier.Commands), Counts: fc, OwnLine: line})
-		// the attribution check holds the sentence to the bound line
-		if text != "" && line != "" && !holdsLine(text, line, objects, a.D.Display, a.foreign) {
-			f := false
-			a.narrated[len(a.narrated)-1].S.held = &f
-			text = line
+		var text string
+		if row.dispatchErr != nil {
+			text = row.dispatchErr.Error()
+		} else {
+			text = a.narrate(Fragment{Path: a.Name, Seq: k, Beat: beat, Kind: "event",
+				Ref: eventRef(ev.Name, cons, prod, pers, a.Replier.Commands), Counts: fc, OwnLine: line})
+			// The attribution check holds the sentence to the bound line.
+			if text != "" && line != "" && !holdsLine(text, line, objects, a.D.Display, a.foreign) {
+				f := false
+				a.narrated[len(a.narrated)-1].S.held = &f
+				text = line
+			}
 		}
 		out := a.Replier.Fired(ev, k, beat, a.Sh.Counts, text)
 		for i := range out {
+			if row.dispatchErr != nil && out[i].Get("status") == "done" {
+				out[i].Set("status", "failed")
+				out[i].Set("reason", text)
+			}
 			if t, _ := out[i].Get("text").(string); t != "" {
 				v := "line"
-				if text != "" && text != line {
+				if row.dispatchErr == nil && text != "" && text != line {
 					v = "narrator"
 				}
 				out[i].Set("voice", v)

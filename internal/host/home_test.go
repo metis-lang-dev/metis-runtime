@@ -180,6 +180,19 @@ func TestHomeASwitchedDeviceIsGivenGraceThenCorrected(t *testing.T) {
 	}
 }
 
+func TestHomeADeclinedCommandDoesNotHoldTheReading(t *testing.T) {
+	w, s := simWorld(t)
+	v := NewHomeView("lights", w)
+	s.Lights["l1"].ok = false
+	s.Lights["l1"].lit = true
+	if err := v.OnEventResult("light_off", []string{"l1"}); err == nil || !strings.Contains(err.Error(), "device provider") {
+		t.Fatalf("the provider's refusal reached the host as %v", err)
+	}
+	if _, held := v.hold["l1"]; held || !s.Lights["l1"].lit {
+		t.Fatal("a declined command had a successful switch's effect")
+	}
+}
+
 func TestHomeVacantOffActuatesTheLightNotTheRoom(t *testing.T) {
 	w, s := simWorld(t)
 	s.Lights["l1"].lit = true
