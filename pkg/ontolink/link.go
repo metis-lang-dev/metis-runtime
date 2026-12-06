@@ -73,8 +73,9 @@ type Outcome struct {
 	// admitted (Ask: go ahead) | confirmed (done) | sent (asked of a device, not yet confirmed by a reading) |
 	// declined | doubted (held, and something speaks against it: a person may say yes) | failed | expired
 	Status  string
-	Reason  string   // declined: not_allowed, unmarked, cannot, no_plugin, held, doubted, refused; failed: director_failed
+	Reason  string   // declined: not_allowed, unmarked, cannot, no_plugin, held, doubted, refused, left, deferred; failed: director_failed
 	Because []string // doubted: the director's reasons
+	Force   string   // declined left or deferred: what the turn was said as (not a request)
 	Deed    string
 	Class   string
 }
@@ -226,6 +227,16 @@ func has(xs []string, x string) bool {
 	return false
 }
 
+// atomic: a lower-case name, safe to put in an atom.
+func atomic(s string) bool {
+	for i, r := range s {
+		if !(r >= 'a' && r <= 'z' || r == '_' || i > 0 && r >= '0' && r <= '9') {
+			return false
+		}
+	}
+	return s != ""
+}
+
 func person(role string) bool { return role == "owner" || role == "member" || role == "guest" }
 
 // question puts one question to the director with the world's readings for its place.
@@ -299,10 +310,25 @@ func (l *Link) ask(role, plugin, verb string, slots Frame) (Ticket, Outcome, err
 		return Ticket{}, declined("cannot"), nil
 	}
 	f := Frame(slots).with("plugin", plugin)
+	// The force of what was said (the frame's "force": what the interpreter took the person's turn to be). A request
+	// is asked; anything else only mentions the deed, and the director says what becomes of that. An ontology that
+	// does not know a mention answers nothing for it: declined, never carried out as if it had been asked.
+	edge, force := fmt.Sprintf("asked(%s,%s)", o.Deed, o.Class), ""
+	if x := f["force"]; x != "" && x != "request" {
+		if !l.T.Preds["mentioned"] || !atomic(x) {
+			l.log("link", role, "declined: said as "+x+", and the ontology knows no mention", cause)
+			return Ticket{}, Outcome{Status: "declined", Reason: "left", Force: x, Deed: o.Deed, Class: o.Class}, nil
+		}
+		edge, force = fmt.Sprintf("mentioned(%s,%s)", o.Deed, o.Class), x
+	}
 	err := l.flush() // what she is owed comes first: the answer may depend on it
 	var out []string
 	if err == nil {
-		out, err = l.question(f, cause, fmt.Sprintf("asked(%s,%s)", o.Deed, o.Class), fmt.Sprintf("asker(%s)", role))
+		if force == "" {
+			out, err = l.question(f, cause, edge, fmt.Sprintf("asker(%s)", role))
+		} else {
+			out, err = l.question(f, cause, edge, fmt.Sprintf("saying(%s)", force), fmt.Sprintf("asker(%s)", role))
+		}
 	}
 	if errors.Is(err, ErrDirectorBusy) {
 		return Ticket{}, Outcome{Status: "busy", Reason: "director_busy", Deed: o.Deed, Class: o.Class}, ErrDirectorBusy
@@ -314,6 +340,12 @@ func (l *Link) ask(role, plugin, verb string, slots Frame) (Ticket, Outcome, err
 	dk := fmt.Sprintf("(%s,%s)", o.Deed, o.Class)
 	t := &ticket{Ticket: Ticket{Role: role, Plugin: plugin, Verb: verb, Deed: o.Deed, Class: o.Class}, f: f}
 	switch {
+	case force != "" && has(out, "deferred"+dk):
+		l.log("link", role, "not asked: it waits for what it depends on", cause)
+		return Ticket{}, Outcome{Status: "declined", Reason: "deferred", Force: force, Deed: o.Deed, Class: o.Class}, nil
+	case force != "":
+		l.log("link", role, "not asked: said as "+force, cause)
+		return Ticket{}, Outcome{Status: "declined", Reason: "left", Force: force, Deed: o.Deed, Class: o.Class}, nil
 	case has(out, "turned_away"+dk):
 		return Ticket{}, Outcome{Status: "declined", Reason: "not_allowed", Deed: o.Deed, Class: o.Class}, nil
 	case has(out, "doubt"+dk):

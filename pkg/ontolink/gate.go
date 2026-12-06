@@ -122,8 +122,29 @@ func declinedText(o Outcome) string {
 		return "Not done: I do not know how easily this is taken back, so I do not do it."
 	case "doubted":
 		return "Not done: something speaks against it (" + strings.Join(o.Because, ", ") + "), and no person asked for it."
+	case "left":
+		return "Not done: nobody asked for it. " + saidAs(o.Force) + " Answer them in words; change nothing."
+	case "deferred":
+		return "Not done yet: it depends on something that is not known yet. Find that out first and then ask for it as a request, or keep it as a routine that starts when it is so."
 	}
 	return "Not done: this is nothing I can do (" + o.Reason + ")."
+}
+
+// saidAs glosses a force for the interpreter that named it.
+func saidAs(force string) string {
+	switch force {
+	case "question":
+		return "The person asked about it."
+	case "supposition":
+		return "The person asked what would happen, not for it to happen."
+	case "withdrawal":
+		return "The person took it back."
+	case "report":
+		return "The person told what somebody else said or wrote."
+	case "farewell":
+		return "The person only ended the conversation."
+	}
+	return "It was said as " + force + "."
 }
 
 // Confirm: a person's yes to what the verdict doubted. → the verdict it now has.
