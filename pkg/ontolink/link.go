@@ -73,9 +73,10 @@ type Outcome struct {
 	// admitted (Ask: go ahead) | confirmed (done) | sent (asked of a device, not yet confirmed by a reading) |
 	// declined | doubted (held, and something speaks against it: a person may say yes) | failed | expired
 	Status  string
-	Reason  string   // declined: not_allowed, unmarked, cannot, no_plugin, held, doubted, refused, left, deferred; failed: director_failed
+	Reason  string   // declined: not_allowed, unmarked, cannot, no_plugin, held, doubted, refused, left, deferred, not_twice, for_good, no_way_back; failed: director_failed
 	Because []string // doubted: the director's reasons
 	Force   string   // declined left or deferred: what the turn was said as (not a request)
+	Owed    string   // admitted, for a while: the plugin's verb that takes it back when the time is up
 	Deed    string
 	Class   string
 }
@@ -321,6 +322,17 @@ func (l *Link) ask(role, plugin, verb string, slots Frame) (Ticket, Outcome, err
 		}
 		edge, force = fmt.Sprintf("mentioned(%s,%s)", o.Deed, o.Class), x
 	}
+	// The manner of a request (the frame's "manner"): asked again with no outcome of the first seen, or asked for a
+	// while. The director says what that makes of the deed (activity: settles, piles, undoes, restores, final).
+	manner := ""
+	if force == "" && l.T.Preds["lent"] {
+		switch f["manner"] {
+		case "again":
+			edge, manner = fmt.Sprintf("resent(%s,%s)", o.Deed, o.Class), "again"
+		case "while":
+			edge, manner = fmt.Sprintf("lent(%s,%s)", o.Deed, o.Class), "while"
+		}
+	}
 	err := l.flush() // what she is owed comes first: the answer may depend on it
 	var out []string
 	if err == nil {
@@ -348,6 +360,12 @@ func (l *Link) ask(role, plugin, verb string, slots Frame) (Ticket, Outcome, err
 		return Ticket{}, Outcome{Status: "declined", Reason: "left", Force: force, Deed: o.Deed, Class: o.Class}, nil
 	case has(out, "turned_away"+dk):
 		return Ticket{}, Outcome{Status: "declined", Reason: "not_allowed", Deed: o.Deed, Class: o.Class}, nil
+	case manner == "again" && has(out, "not_twice"+dk):
+		l.log("link", role, "declined: it may have happened already, and twice would be more", cause)
+		return Ticket{}, Outcome{Status: "declined", Reason: "not_twice", Deed: o.Deed, Class: o.Class}, nil
+	case manner == "while" && has(out, "for_good"+dk):
+		l.log("link", role, "declined: for a while, and nothing takes it back", cause)
+		return Ticket{}, Outcome{Status: "declined", Reason: "for_good", Deed: o.Deed, Class: o.Class}, nil
 	case has(out, "doubt"+dk):
 		var because []string
 		for _, a := range out {
@@ -377,9 +395,24 @@ func (l *Link) ask(role, plugin, verb string, slots Frame) (Ticket, Outcome, err
 		l.log("link", role, "declined: no answer ("+reason+")", cause)
 		return Ticket{}, Outcome{Status: "declined", Reason: reason, Deed: o.Deed, Class: o.Class}, nil
 	}
+	owed := ""
+	if manner == "while" {
+		// what is owed when the time is up: the deed that takes it back, as a verb of the same plugin. With none
+		// (or when it is to be put back to what it was, which nothing here can do yet) it is not done for a while
+		// at all: done and never taken back would be another deed than the one asked for.
+		for _, a := range out {
+			if e, ok := strings.CutPrefix(a, "owed("); ok && strings.HasSuffix(e, ","+o.Class+")") {
+				owed, _ = verbFor(p.Bridge, l.T, strings.TrimSuffix(e, ","+o.Class+")"), o.Class, f)
+			}
+		}
+		if owed == "" {
+			l.log("link", role, "declined: for a while, and no way back is known", cause)
+			return Ticket{}, Outcome{Status: "declined", Reason: "no_way_back", Deed: o.Deed, Class: o.Class}, nil
+		}
+	}
 	l.file(t)
 	l.open(t)
-	return t.Ticket, Outcome{Status: "admitted", Deed: o.Deed, Class: o.Class}, nil
+	return t.Ticket, Outcome{Status: "admitted", Owed: owed, Deed: o.Deed, Class: o.Class}, nil
 }
 
 func (l *Link) file(t *ticket) {

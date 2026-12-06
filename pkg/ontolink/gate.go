@@ -18,6 +18,9 @@ type Gate struct {
 	// As is the role a request is asked as; nil: the role the caller gave. For now everybody is the owner (Everybody:
 	// the user, 2026-12-01, until there is a security ontology). Where a request came from is journaled either way.
 	As func(metishome.Request) string
+	// Owed is told what a request admitted for a while owes when its time is up: the plugin's verb that takes it
+	// back. The host keeps it (a time and a stored call); nil: nobody would, so nothing is done for a while.
+	Owed func(q metishome.Request, verb string)
 
 	sent []sentTicket // asked of a device, and no reading has shown it yet
 }
@@ -100,12 +103,18 @@ func (g *Gate) Ask(q metishome.Request) (metishome.Verdict, error) {
 	if t, ok := g.L.replayed(role, q.Domain, q.Verb, q.ID); ok {
 		return metishome.Verdict{OK: true, Token: t}, nil
 	}
+	if f["manner"] == "while" && g.Owed == nil { // nobody here would take it back
+		return metishome.Verdict{Text: declinedText(Outcome{Reason: "no_way_back"})}, nil
+	}
 	t, o, err := g.L.Ask(role, q.Domain, q.Verb, f)
 	if err != nil {
 		return metishome.Verdict{}, err
 	}
 	switch o.Status {
 	case "admitted":
+		if o.Owed != "" && g.Owed != nil {
+			g.Owed(q, o.Owed)
+		}
 		return metishome.Verdict{OK: true, Token: t}, nil
 	case "doubted":
 		return metishome.Verdict{Token: t, Until: t.Expires, Text: "Not done yet: this is not easily taken back, and something speaks against it (" +
@@ -124,6 +133,12 @@ func declinedText(o Outcome) string {
 		return "Not done: something speaks against it (" + strings.Join(o.Because, ", ") + "), and no person asked for it."
 	case "left":
 		return "Not done: nobody asked for it. " + saidAs(o.Force) + " Answer them in words; change nothing."
+	case "not_twice":
+		return "Not done again: it may have happened the first time, and twice would be more. Read how it is now, then ask for what is still missing."
+	case "for_good":
+		return "Not done: it was asked for a while, and this cannot be taken back."
+	case "no_way_back":
+		return "Not done: it was asked for a while, and I know no way to put it back afterwards. Ask the person whether to do it and leave it so."
 	case "deferred":
 		return "Not done yet: it depends on something that is not known yet. Find that out first and then ask for it as a request, or keep it as a routine that starts when it is so."
 	}
