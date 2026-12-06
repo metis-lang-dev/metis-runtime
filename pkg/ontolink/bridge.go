@@ -209,10 +209,12 @@ func (b *Bridge) check(t *Tables, speaks string, verbs, slots map[string]bool) [
 			why = append(why, fmt.Sprintf("%s: it offers a deed on %s, and none of its concepts is that class (exactly, or wholly under it)", v, o.Class))
 		}
 		key := o.Deed + " " + o.Class + " " + whereKey(o.Where)
-		if seen[key] {
-			why = append(why, fmt.Sprintf("%s: '%s' a %s is offered twice (no where tells them apart)", v, o.Deed, o.Class))
+		if o.Hers == nil || *o.Hers { // a verb that is never her proposal's needs nothing to tell it from another
+			if seen[key] {
+				why = append(why, fmt.Sprintf("%s: '%s' a %s is offered twice (no where tells them apart)", v, o.Deed, o.Class))
+			}
+			seen[key] = true
 		}
-		seen[key] = true
 		if o.Default && len(o.Where) > 0 {
 			why = append(why, fmt.Sprintf("%s: the default is the verb with no where", v))
 		}
@@ -276,6 +278,9 @@ func intentOf(dir string) (verbs, slots map[string]bool, err error) {
 		Slots map[string]yaml.Node `yaml:"slots"`
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, "intent.yaml"))
+	if os.IsNotExist(err) { // a member with no card (a cognition member): its bridge names its rules' own commands, unchecked
+		return nil, nil, nil
+	}
 	if err != nil {
 		return nil, nil, err
 	}
