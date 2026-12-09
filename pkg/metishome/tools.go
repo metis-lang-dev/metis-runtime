@@ -184,8 +184,8 @@ func ToolFor(root, pkg string) (Tool, error) {
 			}
 			if len(said) == 0 && ofKind { // the home's map has none of it: she says so, never guesses one (an office
 				// with no home provider, 2026-12-09: "which light? there are a few here")
-				s["description"] = fmt.Sprintf("the %s in the person's words. This place has no %s the rules know of: "+
-					"pass the words as said, and the rules answer that there is none; never name or guess one", k, k)
+				s["description"] = fmt.Sprintf("This place has no %s the rules know of: always pass the person's words for "+
+					"it as said, even 'here' or 'the %s', and the rules answer that there is none; never name or guess one", k, k)
 			}
 			if len(said) > 0 {
 				q := make([]string, len(said))
