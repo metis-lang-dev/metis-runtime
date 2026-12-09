@@ -29,9 +29,16 @@ type Question struct {
 
 // Words is the declaration's part for the translation.
 type Words struct {
-	Facts    map[string]string   `yaml:"facts"`    // kind -> the atom, its slots in braces
-	Goals    []string            `yaml:"goals"`    // the kinds a goal may be
-	Say      map[string]string   `yaml:"say"`      // kind -> the fact as a phrase, its slots in braces
+	Facts map[string]string `yaml:"facts"` // kind -> the atom, its slots in braces
+	Goals []string          `yaml:"goals"` // the kinds a goal may be
+	Say   map[string]string `yaml:"say"`   // kind -> the fact as a phrase, its slots in braces
+	// Right: a goal not said in the rules' words is taken as putting right what is said to be wrong now: in this
+	// order, a fact of kind From in the situation gives the goal of kind To with the same slots, but for Set.
+	Right []struct {
+		From string            `yaml:"from"`
+		To   string            `yaml:"to"`
+		Set  map[string]string `yaml:"set"`
+	} `yaml:"right"`
 	Prefer   []string            `yaml:"prefer"`   // a phrase without a kind's own words: the first kind here it fits
 	Other    map[string][]string `yaml:"words"`    // a slot's value -> other words for it ("washing": laundry)
 	Defaults map[string]string   `yaml:"defaults"` // a slot left out
@@ -191,7 +198,7 @@ func (pl *Planner) read(ph string, goal bool) (Fact, error) {
 		if goal {
 			ways = voc.Wants
 		}
-		return nil, fmt.Errorf("%q is not said in the rules' words. Say it like one of: %s", ph, strings.Join(ways, "; "))
+		return nil, fmt.Errorf("%q is not said in the rules' words. They have: %s", ph, strings.Join(ways, "; "))
 	}
 	return best, nil
 }
@@ -266,10 +273,10 @@ func (pl *Planner) atom(f Fact, goal bool) (string, error) {
 // Ask answers a question in plain fields: the world the host holds (atoms), the situation added, the goal planned.
 // A fact that cannot be said is an error for whoever asked, in words.
 func (pl *Planner) Ask(world []string, q Question) (Result, error) {
-	var err error
+	var err, unread error
 	if q.Want != "" {
-		if q.Goal, err = pl.read(q.Want, true); err != nil {
-			return Result{}, fmt.Errorf("the goal: %w. Choose the one nearest to what is wanted and ask again; if none is, her rules cannot plan this: answer the person yourself, and do not ask them for other words", err)
+		if q.Goal, unread = pl.read(q.Want, true); unread != nil {
+			q.Goal = nil
 		}
 	}
 	var notes []string
@@ -283,6 +290,40 @@ func (pl *Planner) Ask(world []string, q Question) (Result, error) {
 			continue
 		}
 		q.Situation = append(q.Situation, f)
+	}
+	if unread != nil { // the goal is not in the rules' words: what is said to be wrong now, put right
+		if w := pl.words(); w != nil {
+		right:
+			for _, r := range w.Right {
+				for _, f := range q.Situation {
+					if f["kind"] != r.From {
+						continue
+					}
+					g := Fact{"kind": r.To}
+					for _, h := range hole.FindAllString(w.Facts[r.To], -1) {
+						g[h[1:len(h)-1]] = f[h[1:len(h)-1]]
+					}
+					for k, v := range r.Set {
+						if k == "level" && f[k] == v { // already as it should be: nothing to put right
+							g = nil
+							break
+						}
+						g[k] = v
+					}
+					if g == nil {
+						continue
+					}
+					if _, err := pl.atom(g, true); err == nil {
+						q.Goal = g
+						notes = append(notes, fmt.Sprintf("%q is not a goal in her rules' words; planned instead for what is said to be wrong now: %s", q.Want, phrase(w.Say[r.To], g)))
+						break right
+					}
+				}
+			}
+		}
+		if q.Goal == nil {
+			return Result{}, fmt.Errorf("(for you, not for the person) the goal: %w. Choose the nearest and ask again yourself; if none is near, her rules cannot plan this: answer the person in your own words, and never ask them to say it in these words", unread)
+		}
 	}
 	goal, err := pl.atom(q.Goal, true)
 	if err != nil {
