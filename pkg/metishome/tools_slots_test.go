@@ -1,6 +1,8 @@
 package metishome
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -39,5 +41,33 @@ func TestEachSlotGetsItsOwnNamesAndGuidance(t *testing.T) {
 		if !strings.Contains(d, c.has) || (c.hasNot != "" && strings.Contains(d, c.hasNot)) {
 			t.Errorf("%s.%s: want %q, not %q, in %q", c.pkg, c.slot, c.has, c.hasNot, d)
 		}
+	}
+}
+
+// A kind the home's map has none of: the slot says there is none, so her voice passes the words and the rules refuse
+// (plagiator, 2026-12-09: an office with no home provider answered "which light? there are a few here").
+// CONTROL: the card's own names without a map.
+func TestASlotOfAKindTheMapHasNoneOfSaysSo(t *testing.T) {
+	desc := func(slot string) string {
+		tl, err := ToolFor("testdata/tools", "lights")
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, _ := tl.Function.Parameters["properties"].(map[string]any)
+		s, _ := p[slot].(map[string]any)
+		d, _ := s["description"].(string)
+		return d
+	}
+	t.Setenv("METIS_HOME_MAP", filepath.Join(t.TempDir(), "none.json"))
+	if d := desc("device"); !strings.Contains(d, "'living room light'") {
+		t.Fatalf("CONTROL: no map, the card's names: %q", d)
+	}
+	p := filepath.Join(t.TempDir(), "home.map.json")
+	if err := os.WriteFile(p, []byte(`{"rooms": {}, "lights": {}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("METIS_HOME_MAP", p)
+	if d := desc("device"); !strings.Contains(d, "no device the rules know of") || strings.Contains(d, "living room") {
+		t.Errorf("device: %q", d)
 	}
 }

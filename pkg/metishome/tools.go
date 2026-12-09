@@ -169,15 +169,23 @@ func ToolFor(root, pkg string) (Tool, error) {
 			// described as "one of 'leaving', 'going to bed'" was left out by the model (timers' at and
 			// every, Nina's v0.3.0 acceptance, 2026-11-28)
 			var said []string
+			_, ofKind := known["room"] // the slot names a kind of the home's (rooms, devices)
 			if k == "room" {
 				said = known["room"]
 			} else {
+				ofKind = false
 				for kind, ns := range known {
 					if kind != "room" && (kind == k || strs == 1 || mentionsAny(guide, ns)) {
 						said = append(said, ns...)
+						ofKind = true
 					}
 				}
 				orderBy(said, rank)
+			}
+			if len(said) == 0 && ofKind { // the home's map has none of it: she says so, never guesses one (an office
+				// with no home provider, 2026-12-09: "which light? there are a few here")
+				s["description"] = fmt.Sprintf("the %s in the person's words. This place has no %s the rules know of: "+
+					"pass the words as said, and the rules answer that there is none; never name or guess one", k, k)
 			}
 			if len(said) > 0 {
 				q := make([]string, len(said))
