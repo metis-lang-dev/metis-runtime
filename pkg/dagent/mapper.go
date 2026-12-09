@@ -155,6 +155,13 @@ func (mp *Mapper) resolve(typ, arg string, args map[string]any, used *[]string, 
 		hasCons = len(listOf(d["constraints"])) > 0
 	}
 	if !ok || v == nil || (desc(v) == "" && !hasTag && !hasCons) {
+		// the place has none of the kind (the home's map gave the card no handle of it): there is nothing to ask
+		// which of, so the standing handle takes it and the rules refuse it (rx, lx: there is no such room, light).
+		// An office with no home provider, 2026-12-09: "how warm is it in here" came with no room, and the error
+		// left her to say her sensors were not reading.
+		if fb := mp.Card.Fallback[typ]; fb != "" && fallback && len(mp.Card.Handles[typ]) == 0 {
+			return fb, ""
+		}
 		return "", "no " + arg + " given"
 	}
 	if vals, ok := mp.Card.Values[typ]; ok {

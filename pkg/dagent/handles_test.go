@@ -52,3 +52,21 @@ func TestAKindTheMapHasNoneOfLeavesOnlyTheFallback(t *testing.T) {
 		t.Errorf("fallback: %q", h)
 	}
 }
+
+// The place has none of a kind and nothing was said of it: the standing handle takes it, so the rules refuse (rx:
+// there is no such room) instead of an error. CONTROL: with a handle of the kind, nothing said is still asked for.
+func TestNothingSaidOfAKindThePlaceHasNoneOfIsTheFallback(t *testing.T) {
+	none := Card{Handles: map[string][]Handle{"room": nil}, Fallback: map[string]string{"room": "rx"}}
+	var used []string
+	if h, why := NewMapper(none).resolve("room", "room", map[string]any{}, &used, true); h != "rx" {
+		t.Errorf("none: %q %s", h, why)
+	}
+	if h, why := NewMapper(none).resolve("room", "room", map[string]any{}, &used, false); h != "" || why != "no room given" {
+		t.Errorf("strict: %q %s", h, why)
+	}
+	one := Card{Handles: map[string][]Handle{"room": {{Name: "r1", Match: map[string]any{"description": []any{"hall"}}}}},
+		Fallback: map[string]string{"room": "rx"}}
+	if h, why := NewMapper(one).resolve("room", "room", map[string]any{}, &used, true); h != "" || why != "no room given" {
+		t.Errorf("CONTROL: a room here: %q %s", h, why)
+	}
+}
