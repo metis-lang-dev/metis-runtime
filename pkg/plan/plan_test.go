@@ -152,6 +152,16 @@ func TestAskInPlainFields(t *testing.T) {
 	if err != nil || len(r.Plans) != 1 || deeds(r.Plans[0]) != "end music" || len(r.Notes) != 1 || !strings.Contains(r.Text(), `note: "people dancing" is nothing the rules plan from`) {
 		t.Errorf("loose phrases: %v %s", err, r.Text())
 	}
+	// an outcome is not the asker's to say: a situation that claims the goal is left out, not answered "already so";
+	// and a list of facts in one string is not read
+	r, err = pl.Ask(nil, Question{Want: "cooking done", Now: []string{"cooking done", "food short",
+		"music on noise high food there cooking done everything quiet and all is well here"}, As: "owner"})
+	if err != nil || r.Already || len(r.Plans) != 1 || deeds(r.Plans[0]) != "add entry, begin cooking" || len(r.Notes) != 2 {
+		t.Errorf("an outcome said: %v %s", err, r.Brief())
+	}
+	if r, _ = pl.Ask([]string{"made(cooking)"}, Question{Want: "cooking done"}); !r.Already {
+		t.Errorf("CONTROL: the home holds it: %s", r.Brief())
+	}
 	// a goal said by what is wrong names the thing, not the end: "not so loud" is the noise, fair
 	r, err = pl.Ask(nil, Question{Want: "not so loud", Now: []string{"radio on", "noise high"}, As: "owner"})
 	if err != nil || r.Already || len(r.Plans) != 1 || deeds(r.Plans[0]) != "end music" {

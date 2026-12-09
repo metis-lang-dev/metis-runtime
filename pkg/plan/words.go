@@ -39,6 +39,10 @@ type Words struct {
 		To   string            `yaml:"to"`
 		Set  map[string]string `yaml:"set"`
 	} `yaml:"right"`
+	// Stated: the kinds an asker may say are so now (Question.Now, Situation). Others are outcomes (a thing done, a
+	// supply there): only the host's world holds them, or a plan could be answered "already so" by what was merely
+	// said (the live gate of 2026-12-09: a model's invented situation held the goal). Empty: every kind.
+	Stated   []string            `yaml:"stated"`
 	Prefer   []string            `yaml:"prefer"`   // a phrase without a kind's own words: the first kind here it fits
 	Other    map[string][]string `yaml:"words"`    // a slot's value -> other words for it ("washing": laundry)
 	Defaults map[string]string   `yaml:"defaults"` // a slot left out
@@ -126,6 +130,9 @@ func (pl *Planner) Vocabulary() Vocabulary {
 func phrase(say string, b map[string]string) string {
 	return hole.ReplaceAllStringFunc(say, func(m string) string { return words(b[m[1:len(m)-1]]) })
 }
+
+// MaxPhrase: the most words a phrase of the situation may have.
+const MaxPhrase = 8
 
 // read finds the fact a phrase says. A slot's value is there by its own word or one of its other words (the
 // declaration's words). The kind whose own words (the say's, beside its slots) are all there and whose every slot
@@ -290,10 +297,31 @@ func (pl *Planner) Ask(world []string, q Question) (Result, error) {
 		}
 	}
 	var notes []string
-	for _, ph := range q.Now { // what is said of now and not understood is left out and said so: the goal still stands
+	stated := func(kind string) bool {
+		w := pl.words()
+		return w == nil || len(w.Stated) == 0 || in(w.Stated, kind)
+	}
+	given := q.Situation
+	q.Situation = nil
+	for _, f := range given { // fields: an outcome said is not taken, and that is said
+		if !stated(f["kind"]) {
+			notes = append(notes, fmt.Sprintf("a %q is not for the asker to say is so: left out (the home knows it or it is not known)", f["kind"]))
+			continue
+		}
+		q.Situation = append(q.Situation, f)
+	}
+	for _, ph := range q.Now {
+		if n := len(strings.Fields(ph)); n > MaxPhrase { // one fact a phrase: a list in one string is not read
+			notes = append(notes, fmt.Sprintf("a phrase of %d words is left out: one short fact each (at most %d words)", n, MaxPhrase))
+			continue
+		} // what is said of now and not understood is left out and said so: the goal still stands
 		f, err := pl.read(ph, false)
 		if err == nil {
 			_, err = pl.atom(f, false)
+		}
+		if err == nil && !stated(f["kind"]) {
+			notes = append(notes, fmt.Sprintf("%q says an outcome, which is not for the asker to say is so: left out", ph))
+			continue
 		}
 		if err != nil { // not in the rules' words, or a fact no rule is about (the outside being fine)
 			notes = append(notes, fmt.Sprintf("%q is nothing the rules plan from and is left out of the situation", ph))
