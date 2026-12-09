@@ -611,3 +611,13 @@ func TestAFailedOneDoesNotHoldUpWhatIsOwed(t *testing.T) {
 		t.Errorf("owed %d, %s %d, music %d", r.Owed(), b.Class, r.going(b.Class), r.going("music"))
 	}
 }
+
+// keep: what she concludes about the situation stays in her context; a warning (threatened: a disruption spoils
+// a journey to come or under way) as a forecast (foreseen) does, the deeds and the bookkeeping do not.
+func TestKeepThreatened(t *testing.T) {
+	l := &Link{}
+	l.keep([]string{"threatened(journey,disruption)", "foreseen(rain,walk)", "noted(reserve,journey)"})
+	if len(l.Context) != 2 || l.Context[0] != "threatened(journey,disruption)" {
+		t.Errorf("kept %v", l.Context)
+	}
+}

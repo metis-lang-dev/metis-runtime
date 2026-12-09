@@ -583,7 +583,7 @@ func (l *Link) Tell(f Frame, atoms ...string) ([]string, error) {
 
 func (l *Link) keep(out []string) {
 	for _, a := range out {
-		for _, p := range []string{"cause(", "carried(", "foreseen(", "next_up(", "stands(", "overruled(", "unsure(", "wanted_for(", "because", "alert("} {
+		for _, p := range []string{"cause(", "carried(", "foreseen(", "threatened(", "next_up(", "stands(", "overruled(", "unsure(", "wanted_for(", "because", "alert("} {
 			if strings.HasPrefix(a, p) {
 				l.Context = append(l.Context, a)
 			}
