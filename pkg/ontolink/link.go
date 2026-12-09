@@ -359,14 +359,13 @@ func (l *Link) ask(role, plugin, verb string, slots Frame) (Ticket, Outcome, err
 	}
 	l.keep(out)
 	dk := fmt.Sprintf("(%s,%s)", o.Deed, o.Class)
-	if back != "" {
-		if has(out, "go"+dk) || has(out, "held"+dk) || has(out, "turned_away"+dk) {
-			l.log("link", role, fmt.Sprintf("taken back: %s a %s was done, and this takes it back: asked", back, o.Class), cause)
-			force = ""
-		} else {
-			l.log("link", role, fmt.Sprintf("not asked: %s a %s was done, and this is not what takes it back", back, o.Class), cause)
-			return Ticket{}, Outcome{Status: "declined", Reason: "left", Force: force, Deed: o.Deed, Class: o.Class}, nil
-		}
+	// What was not said as a request is one all the same when the director makes it one: a withdrawal after the deed
+	// whose taking back is this deed, or a statement that gives itself to take note of (agency: heed). Then it goes
+	// the usual way below. The director's own word that it is left or waits stands before that.
+	if force != "" && !has(out, "left"+dk) && !has(out, "deferred"+dk) &&
+		(has(out, "go"+dk) || has(out, "held"+dk) || has(out, "turned_away"+dk)) {
+		l.log("link", role, "said as "+force+", and the director takes it as asked", cause)
+		force = ""
 	}
 	t := &ticket{Ticket: Ticket{Role: role, Plugin: plugin, Verb: verb, Deed: o.Deed, Class: o.Class}, f: f}
 	switch {

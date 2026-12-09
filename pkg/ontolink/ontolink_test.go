@@ -668,3 +668,25 @@ func TestAWithdrawalAfterTheDeedTakesItBack(t *testing.T) {
 		t.Errorf("what her voice is told of a withdrawal that changed nothing: %q", got)
 	}
 }
+
+// "I've just started cooking pasta" is a statement: its interpreter thought of a timer, and nobody asked for one.
+// "I'm vegetarian" is one too, and taking note of it is what it gives: the director makes that mention a request
+// (agency: heed), and it goes the usual way. CONTROL: a question about noting it notes nothing.
+func TestAStatementIsNotedAndAsksForNothingElse(t *testing.T) {
+	r := newRig(t)
+	if !r.T.Preds["mentioned"] || r.Plugins["told"] == nil {
+		t.Skip("this catalog has no told card")
+	}
+	if _, o, _ := r.Ask("owner", "timers", "SET", Frame{"minutes": "10", "force": "statement"}); o.Status != "declined" || o.Reason != "left" || o.Force != "statement" {
+		t.Errorf("a remark set a timer: %+v", o)
+	}
+	if _, o, err := r.Ask("owner", "told", "KEEP", Frame{"force": "statement"}); err != nil || o.Status != "admitted" {
+		t.Errorf("a statement was not taken note of: %+v %v\n%v", o, err, r.Journal)
+	}
+	if _, o, _ := r.Ask("owner", "told", "KEEP", Frame{"force": "question"}); o.Status != "declined" || o.Reason != "left" {
+		t.Errorf("CONTROL: a question was noted as a statement: %+v", o)
+	}
+	if got := declinedText(Outcome{Reason: "left", Force: "statement"}); !strings.Contains(got, "asked for nothing") {
+		t.Errorf("what her voice is told: %q", got)
+	}
+}

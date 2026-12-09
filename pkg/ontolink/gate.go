@@ -158,6 +158,8 @@ func saidAs(force string) string {
 		return "The person asked what would happen, not for it to happen."
 	case "withdrawal":
 		return "The person took it back."
+	case "statement":
+		return "The person told you how something is, and asked for nothing."
 	case "report":
 		return "The person told what somebody else said or wrote."
 	case "farewell":
