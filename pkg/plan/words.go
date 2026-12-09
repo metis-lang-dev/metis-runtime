@@ -29,10 +29,12 @@ type Question struct {
 
 // Words is the declaration's part for the translation.
 type Words struct {
-	Facts    map[string]string `yaml:"facts"`    // kind -> the atom, its slots in braces
-	Goals    []string          `yaml:"goals"`    // the kinds a goal may be
-	Say      map[string]string `yaml:"say"`      // kind -> the fact as a phrase, its slots in braces
-	Defaults map[string]string `yaml:"defaults"` // a slot left out
+	Facts    map[string]string   `yaml:"facts"`    // kind -> the atom, its slots in braces
+	Goals    []string            `yaml:"goals"`    // the kinds a goal may be
+	Say      map[string]string   `yaml:"say"`      // kind -> the fact as a phrase, its slots in braces
+	Prefer   []string            `yaml:"prefer"`   // a phrase without a kind's own words: the first kind here it fits
+	Other    map[string][]string `yaml:"words"`    // a slot's value -> other words for it ("washing": laundry)
+	Defaults map[string]string   `yaml:"defaults"` // a slot left out
 }
 
 // Vocabulary is what can be said: for each kind of fact, each slot's values (from the atoms that are a premise of
@@ -118,9 +120,11 @@ func phrase(say string, b map[string]string) string {
 	return hole.ReplaceAllStringFunc(say, func(m string) string { return words(b[m[1:len(m)-1]]) })
 }
 
-// read finds the fact a phrase says: the kind whose own words (the say's, beside its slots) are all in the phrase
-// and whose every slot has one of its values there (a slot with a default may be left out). The kind with the most
-// own words wins, so "cooking done" is not read as a cooking going on. Nothing found: the ways a fact is said.
+// read finds the fact a phrase says. A slot's value is there by its own word or one of its other words (the
+// declaration's words). The kind whose own words (the say's, beside its slots) are all there and whose every slot
+// has a value wins, the one with most own words first ("cooking done" is not a cooking going on); with no kind's own
+// words, the first kind of the declaration's prefer whose slots are all there ("music playing" is a music going on).
+// A slot with a default may be left out. Nothing found: the ways a fact is said.
 func (pl *Planner) read(ph string, goal bool) (Fact, error) {
 	w := pl.words()
 	if w == nil || len(w.Say) == 0 {
@@ -130,29 +134,56 @@ func (pl *Planner) read(ph string, goal bool) (Fact, error) {
 		return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9')
 	}), " ") + " "
 	voc := pl.Vocabulary()
-	var best Fact
-	bestOwn := -1
-	for kind, say := range w.Say {
-		if goal && !in(w.Goals, kind) {
-			continue
-		}
-		own, ok := 0, true
+	fits := func(kind string) (Fact, int, bool) {
+		say := w.Say[kind]
+		own, all := 0, true
 		for _, t := range strings.Fields(hole.ReplaceAllString(say, " ")) {
 			own++
-			ok = ok && strings.Contains(text, " "+t+" ")
+			there := strings.Contains(text, " "+t+" ")
+			for _, o := range w.Other[t] { // the kind's own word, or another word for it ("coming": planned)
+				there = there || strings.Contains(text, " "+o+" ")
+			}
+			all = all && there
 		}
-		f := Fact{"kind": kind}
+		f, n := Fact{"kind": kind}, 0
 		for _, h := range hole.FindAllString(say, -1) {
 			s := h[1 : len(h)-1]
 			for _, x := range voc.Facts[kind][s] {
-				if strings.Contains(text, " "+words(x)+" ") && len(x) > len(f[s]) {
-					f[s] = x
+				for _, word := range append([]string{words(x)}, w.Other[x]...) {
+					if strings.Contains(text, " "+word+" ") && len(word) > n {
+						f[s], n = x, len(word)
+					}
 				}
 			}
-			ok = ok && (f[s] != "" || w.Defaults[s] != "")
+			n = 0
+			if f[s] == "" && w.Defaults[s] == "" {
+				return nil, 0, false
+			}
 		}
-		if ok && own > bestOwn {
+		if !all {
+			own = -1
+		}
+		return f, own, len(f) > 1 // a kind none of whose slots is said is not meant
+	}
+	var best Fact
+	bestOwn := -1
+	for kind := range w.Say {
+		if goal && !in(w.Goals, kind) {
+			continue
+		}
+		if f, own, ok := fits(kind); ok && own > bestOwn {
 			best, bestOwn = f, own
+		}
+	}
+	if best == nil {
+		for _, kind := range w.Prefer {
+			if goal && !in(w.Goals, kind) {
+				continue
+			}
+			if f, _, ok := fits(kind); ok {
+				best = f
+				break
+			}
 		}
 	}
 	if best == nil {
@@ -238,13 +269,18 @@ func (pl *Planner) Ask(world []string, q Question) (Result, error) {
 	var err error
 	if q.Want != "" {
 		if q.Goal, err = pl.read(q.Want, true); err != nil {
-			return Result{}, fmt.Errorf("the goal: %w", err)
+			return Result{}, fmt.Errorf("the goal: %w. If none of these is what is wanted, the rules cannot plan it", err)
 		}
 	}
-	for _, ph := range q.Now {
+	var notes []string
+	for _, ph := range q.Now { // what is said of now and not understood is left out and said so: the goal still stands
 		f, err := pl.read(ph, false)
-		if err != nil {
-			return Result{}, fmt.Errorf("the situation: %w", err)
+		if err == nil {
+			_, err = pl.atom(f, false)
+		}
+		if err != nil { // not in the rules' words, or a fact no rule is about (the outside being fine)
+			notes = append(notes, fmt.Sprintf("%q is nothing the rules plan from and is left out of the situation", ph))
+			continue
 		}
 		q.Situation = append(q.Situation, f)
 	}
@@ -252,7 +288,7 @@ func (pl *Planner) Ask(world []string, q Question) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("the goal: %w", err)
 	}
-	r := Request{Goal: goal, As: q.As, Within: q.Within, Alternatives: q.Alternatives}
+	r := Request{Goal: goal, As: q.As, Within: q.Within, Alternatives: q.Alternatives, Whole: true}
 	seen := map[string]bool{}
 	for _, a := range world {
 		if pl.known[a] && !seen[a] {
@@ -276,14 +312,22 @@ func (pl *Planner) Ask(world []string, q Question) (Result, error) {
 	}
 	read := func(xs []string) ([]Option, error) {
 		var out []Option
+		var bad []string
 		for _, x := range xs {
 			k := strings.Join(strings.Fields(strings.ToLower(x)), " ")
 			d, c, _ := strings.Cut(k, " ")
 			o, ok := deeds[d+" "+strings.ReplaceAll(c, " ", "_")]
 			if !ok {
-				return nil, fmt.Errorf("%q is no deed the rules can plan with: it is one of %s", x, strings.Join(pl.Vocabulary().Deeds, ", "))
+				bad = append(bad, x)
+				continue
 			}
 			out = append(out, o)
+		}
+		if len(out) == 0 && len(bad) > 0 { // fields, strictly: a person's or a host's mistake is said
+			return nil, fmt.Errorf("%q is no deed the rules can plan with: it is one of %s", bad[0], strings.Join(pl.Vocabulary().Deeds, ", "))
+		}
+		for _, x := range bad {
+			notes = append(notes, fmt.Sprintf("%q is no deed of the rules and is left out", x))
 		}
 		return out, nil
 	}
@@ -294,6 +338,6 @@ func (pl *Planner) Ask(world []string, q Question) (Result, error) {
 		return Result{}, err
 	}
 	res, err := pl.Plan(r)
-	res.World = r.World
+	res.World, res.Notes = r.World, notes
 	return res, err
 }

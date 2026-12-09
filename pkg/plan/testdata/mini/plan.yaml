@@ -33,3 +33,7 @@ say:
   short: "{thing} short"
   have: "{thing} there"
   done: "{thing} done"
+prefer: [level, on, short, have, done]
+words:
+  music: [radio]
+  high: [loud]

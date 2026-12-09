@@ -72,12 +72,17 @@ type Request struct {
 	Within       int      // steps (default 30)
 	As           string   // the role (default: the declaration's self)
 	Alternatives int      // plans wanted, at most 3 (default 3)
+	// Whole: plan with every deed, not only the role's, and mark a step that is not the role's as somebody
+	// else's; and go on past a step that ends one cause of several (the quality stays until the last is gone).
+	// Without it the answer is metispy's: only the role's deeds, and such a step rejected.
+	Whole bool
 }
 
 // Step is one deed of a plan, with the gate's imagined answer ("" when the declaration asks none).
 type Step struct {
 	Option
-	Gate string
+	Gate   string
+	Leaves string // Whole: what this step does not yet change, and why ("leaves noise high: a washing here still pushes it")
 }
 
 // Found is one plan.
@@ -101,6 +106,7 @@ type Result struct {
 	Within     int
 	NoDecl     bool
 	World      []string // the atoms planned from (Ask)
+	Notes      []string // what was said and left out (Ask)
 }
 
 // Reachable says whether a plan was found.
@@ -274,8 +280,9 @@ func (pl *Planner) here() (state, error) {
 }
 
 type link struct {
-	from string // the parent's key
-	ev   int
+	from   string // the parent's key
+	ev     int
+	leaves string // the step left the quality as it was, another cause holding it: why
 }
 
 // Plan answers one request.
@@ -324,9 +331,10 @@ func (pl *Planner) Plan(q Request) (Result, error) {
 	case pl.decl != nil && len(pl.decl.Roles) > 0:
 		allows := pl.Allows(role)
 		for _, o := range universe {
-			if allows[o] {
+			if allows[o] || q.Whole {
 				options = append(options, o)
-			} else {
+			}
+			if !allows[o] {
 				notRole[o] = true
 			}
 		}
@@ -360,7 +368,7 @@ func (pl *Planner) Plan(q Request) (Result, error) {
 	if err != nil {
 		return res, err
 	}
-	found, parent, states, rejected, exhausted, err := pl.search(start, q.Goal, q.Within)
+	found, parent, states, rejected, exhausted, err := pl.search(start, q.Goal, q.Within, q.Whole)
 	if err != nil {
 		return res, err
 	}
@@ -374,10 +382,14 @@ func (pl *Planner) Plan(q Request) (Result, error) {
 			path[i], path[j] = path[j], path[i]
 		}
 		f, starts := pl.steps(q.Goal, path)
-		if len(f.Steps) == 0 || has(res.Plans, f) {
+		if len(f.Steps) == 0 || has(res.Plans, f) || more(res.Plans, f) {
 			continue
 		}
 		for i := range f.Steps {
+			if q.Whole && notRole[f.Steps[i].Option] { // not asked of the gate: it is nobody's request yet
+				f.Steps[i].Gate = fmt.Sprintf("not %s's to do: a step for somebody else", role)
+				continue
+			}
 			if f.Steps[i].Gate, err = pl.gate(role, f.Steps[i].Option, states[starts[i]]); err != nil {
 				return res, err
 			}
@@ -386,6 +398,17 @@ func (pl *Planner) Plan(q Request) (Result, error) {
 		if len(res.Plans) >= q.Alternatives {
 			break
 		}
+	}
+	if q.Whole { // the role's own way before one that waits for somebody else (else as found: not ranked)
+		others := func(f Found) (n int) {
+			for _, st := range f.Steps {
+				if notRole[st.Option] {
+					n++
+				}
+			}
+			return
+		}
+		sort.SliceStable(res.Plans, func(i, j int) bool { return others(res.Plans[i]) < others(res.Plans[j]) })
 	}
 	if len(res.Plans) == 0 {
 		res.Rejected = uniq(rejected)
@@ -425,7 +448,7 @@ func (pl *Planner) assert(atoms ...string) error {
 }
 
 // search: breadth first from start over (stage, counts), every enabled event a branch, each state once.
-func (pl *Planner) search(start state, goal string, within int) (found []string, parent map[string]link, states map[string]state, rejected []string, exhausted bool, err error) {
+func (pl *Planner) search(start state, goal string, within int, whole bool) (found []string, parent map[string]link, states map[string]state, rejected []string, exhausted bool, err error) {
 	sk := start.key()
 	parent, states = map[string]link{sk: {}}, map[string]state{sk: start}
 	frontier := []string{sk}
@@ -442,10 +465,14 @@ func (pl *Planner) search(start state, goal string, within int) (found []string,
 			}
 			for _, c := range cands {
 				ev := pl.p.Wire.Events[c.Index]
+				var leaves string
 				if pl.planEv[c.Index] {
 					if why := pl.otherCauses(ev, st); len(why) > 0 {
 						rejected = append(rejected, why...)
-						continue
+						if !whole {
+							continue
+						}
+						leaves = strings.Join(why, "; ")
 					}
 				}
 				if err = pl.p.Restore(st.snap); err != nil {
@@ -453,6 +480,23 @@ func (pl *Planner) search(start state, goal string, within int) (found []string,
 				}
 				if _, err = pl.p.Fire(c.Index); err != nil {
 					return
+				}
+				if leaves != "" { // the step is taken, and the level it would have changed put back: another cause holds it
+					lvl := pat(pl.decl.Causes.Level)
+					var back []string
+					for _, x := range ev.Consume {
+						if lvl.MatchString(x.Atom) {
+							back = append(back, fmt.Sprintf("+%s %d", x.Atom, x.N))
+						}
+					}
+					for _, x := range ev.Produce {
+						if lvl.MatchString(x.Atom) {
+							back = append(back, fmt.Sprintf("-%s %d", x.Atom, x.N))
+						}
+					}
+					if _, err = pl.p.Do(back...); err != nil {
+						return
+					}
 				}
 				var n state
 				if n, err = pl.here(); err != nil {
@@ -462,7 +506,7 @@ func (pl *Planner) search(start state, goal string, within int) (found []string,
 				if _, seen := parent[nk]; seen {
 					continue
 				}
-				parent[nk], states[nk] = link{k, c.Index}, n
+				parent[nk], states[nk] = link{k, c.Index, leaves}, n
 				if n.counts[goal] > 0 {
 					found = append(found, nk)
 				} else {
@@ -583,8 +627,8 @@ func (pl *Planner) otherCauses(ev rt.WireEvent, st state) []string {
 func (pl *Planner) steps(goal string, path []link) (Found, []string) {
 	need := map[string]bool{goal: true}
 	type kept struct {
-		from string
-		ev   int
+		from, leaves string
+		ev           int
 	}
 	var keep []kept
 	for i := len(path) - 1; i >= 0; i-- {
@@ -593,10 +637,10 @@ func (pl *Planner) steps(goal string, path []link) (Found, []string) {
 		for _, c := range ev.Produce {
 			hit = hit || need[c.Atom]
 		}
-		if !hit {
+		if !hit && path[i].leaves == "" { // a step that left the quality is kept: the last cause's end rests on it
 			continue
 		}
-		keep = append(keep, kept{path[i].from, path[i].ev})
+		keep = append(keep, kept{path[i].from, path[i].leaves, path[i].ev})
 		for _, c := range ev.Consume {
 			need[c.Atom] = true
 		}
@@ -613,7 +657,7 @@ func (pl *Planner) steps(goal string, path []link) (Found, []string) {
 		ev := pl.p.Wire.Events[keep[i].ev]
 		for _, c := range ev.Produce {
 			if p, xs := args(c.Atom); p == "did" && len(xs) == 2 {
-				f.Steps = append(f.Steps, Step{Option: Option{xs[0], xs[1]}})
+				f.Steps = append(f.Steps, Step{Option: Option{xs[0], xs[1]}, Leaves: strings.TrimPrefix(keep[i].leaves, fmt.Sprintf("'%s %s' ", xs[0], words(xs[1])))})
 				starts = append(starts, keep[i].from)
 			}
 		}
@@ -814,6 +858,12 @@ func (r Result) Text() string {
 		opts = fmt.Sprintf("every deed %s may do (%d)", orShe(r.Role), len(os))
 	}
 	out := []string{head + "  (" + who + "options: " + opts + ")"}
+	if len(r.World) > 0 {
+		out = append(out, "  from: "+strings.Join(r.World, " "))
+	}
+	for _, n := range r.Notes {
+		out = append(out, "  note: "+n)
+	}
 	if r.NoDecl {
 		out = append(out, "  note: no plan.yaml beside the catalog: every option, no gate, no check of other causes")
 	}
@@ -840,6 +890,9 @@ func (r Result) Text() string {
 					gated = true
 				}
 				out = append(out, line)
+				if s.Leaves != "" {
+					out = append(out, "       this step alone "+s.Leaves)
+				}
 			}
 			for _, a := range p.Assumes {
 				out = append(out, "     assumes, by her rules: "+a)
@@ -976,4 +1029,23 @@ func uniq(xs []string) []string {
 		}
 	}
 	return out
+}
+
+// more: a plan that holds every step of one already found, and others: no other way, the same with a step too many.
+func more(plans []Found, f Found) bool {
+	for _, p := range plans {
+		n := 0
+		for _, a := range p.Steps {
+			for _, b := range f.Steps {
+				if a.Option == b.Option {
+					n++
+					break
+				}
+			}
+		}
+		if n == len(p.Steps) && len(f.Steps) > n {
+			return true
+		}
+	}
+	return false
 }

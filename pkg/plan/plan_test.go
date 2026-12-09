@@ -64,6 +64,32 @@ func TestAnotherCauseRejectsAStep(t *testing.T) {
 	}
 }
 
+// Whole: past a step that ends one cause of several (the quality stays until the last is gone), and a step that is
+// not the role's is in the plan, marked as somebody else's. CONTROL: without Whole, as metispy: rejected, lacking.
+func TestWholePlansPastSeveralCausesAndOthersSteps(t *testing.T) {
+	pl := open(t)
+	r, err := pl.Plan(Request{World: []string{"on(music)", "on(washing)", "level(noise,high)"}, Goal: "level(noise,fair)", As: "owner", Whole: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// one plan: the two orders end in the same state, and a state is searched once
+	if len(r.Plans) != 1 || len(r.Plans[0].Steps) != 2 || r.Plans[0].Steps[0].Leaves == "" || r.Plans[0].Steps[1].Leaves != "" {
+		t.Fatalf("%s", r.Text())
+	}
+	if d := deeds(r.Plans[0]); d != "end music, end washing" && d != "end washing, end music" || !strings.Contains(r.Text(), "this step alone leaves noise high: a ") {
+		t.Errorf("%s", r.Text())
+	}
+	c, _ := pl.Plan(Request{World: []string{"on(music)", "on(washing)", "level(noise,high)"}, Goal: "level(noise,fair)", As: "owner"})
+	if c.Reachable() || len(c.Rejected) != 2 {
+		t.Errorf("CONTROL: without Whole: %s", c.Text())
+	}
+	r, _ = pl.Plan(Request{World: []string{"short(food)"}, Goal: "made(cooking)", Whole: true})
+	if len(r.Plans) != 1 || deeds(r.Plans[0]) != "add entry, begin cooking" || r.Plans[0].Steps[0].Gate != "suggest: a person decides" ||
+		r.Plans[0].Steps[1].Gate != "not nina's to do: a step for somebody else" {
+		t.Errorf("hers and another's: %s", r.Text())
+	}
+}
+
 // Two steps in their order; her own steps are her ideas (suggest), and what is not hers is said to be lacking.
 func TestStepsInOrderAndWhatIsNotHers(t *testing.T) {
 	pl := open(t)
@@ -116,6 +142,11 @@ func TestAskInPlainFields(t *testing.T) {
 	r, err = pl.Ask(nil, Question{Want: "cooking done", Now: []string{"food short"}, As: "owner"})
 	if err != nil || len(r.Plans) != 1 || deeds(r.Plans[0]) != "add entry, begin cooking" {
 		t.Errorf("phrases, two steps: %v %+v", err, r)
+	}
+	// other words for a value, a phrase with no kind's own words, and a line not understood left out and said
+	r, err = pl.Ask(nil, Question{Want: "noise fair", Now: []string{"the radio playing", "it is loud", "people dancing"}, As: "owner"})
+	if err != nil || len(r.Plans) != 1 || deeds(r.Plans[0]) != "end music" || len(r.Notes) != 1 || !strings.Contains(r.Text(), `note: "people dancing" is nothing the rules plan from`) {
+		t.Errorf("loose phrases: %v %s", err, r.Text())
 	}
 	if _, err := pl.Ask(nil, Question{Want: "a quiet evening"}); err == nil || !strings.Contains(err.Error(), "Say it like one of: cooking done; food there; noise fair") {
 		t.Errorf("CONTROL: a goal not in the rules' words: %v", err)
