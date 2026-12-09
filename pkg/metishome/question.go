@@ -2,6 +2,7 @@ package metishome
 
 import (
 	"fmt"
+	"sort"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
 )
@@ -53,4 +54,27 @@ func (s *Service) Hold(f func()) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	f()
+}
+
+// DirectorHolds are the atoms the composition's director holds now (each once, sorted): what its rules have concluded
+// and been told, for a reader that changes nothing (the planner's world: pkg/plan Ask keeps those its sandbox knows).
+// nil: no director.
+func (s *Service) DirectorHolds() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.tick == nil || s.tick.Dir == nil {
+		return nil
+	}
+	a := s.tick.D.Agents[s.tick.Dir.Name]
+	if a == nil {
+		return nil
+	}
+	var out []string
+	for atom, n := range a.Sh.Counts.Map() {
+		if n > 0 {
+			out = append(out, atom)
+		}
+	}
+	sort.Strings(out)
+	return out
 }

@@ -82,6 +82,7 @@ type Request struct {
 type Step struct {
 	Option
 	Gate   string
+	Means  string // the rule's own sentence for this step
 	Leaves string // Whole: what this step does not yet change, and why ("leaves noise high: a washing here still pushes it")
 }
 
@@ -663,12 +664,16 @@ func (pl *Planner) steps(goal string, path []link) (Found, []string) {
 		}
 		if line := pl.p.Events[keep[i].ev].Line; line != "" {
 			_, b := bind(ev.Name)
-			f.Assumes = append(f.Assumes, hole.ReplaceAllStringFunc(line, func(m string) string {
+			means := hole.ReplaceAllStringFunc(line, func(m string) string {
 				if v, ok := b[m[1:len(m)-1]]; ok {
 					return words(v)
 				}
 				return m[1 : len(m)-1]
-			}))
+			})
+			f.Assumes = append(f.Assumes, means)
+			if n := len(f.Steps); n > 0 && f.Steps[n-1].Means == "" {
+				f.Steps[n-1].Means = means
+			}
 		}
 	}
 	f.Assumes = uniq(f.Assumes)
@@ -1048,4 +1053,54 @@ func more(plans []Found, f Found) bool {
 		}
 	}
 	return false
+}
+
+// Brief is the answer for a model to read before it speaks: each way with its steps in order, each step with the
+// rule's own sentence, what the gate would say to it and what it alone leaves undone; or why there is no way. No
+// atoms: nothing here is to be said back to a person as it stands.
+func (r Result) Brief() string {
+	var out []string
+	for _, n := range r.Notes {
+		out = append(out, "note: "+n)
+	}
+	switch {
+	case r.Already:
+		out = append(out, "It is already so: nothing to do.")
+	case len(r.Plans) > 0:
+		for n, p := range r.Plans {
+			head := "A way, in this order:"
+			if len(r.Plans) > 1 {
+				head = fmt.Sprintf("Way %d of %d, in this order:", n+1, len(r.Plans))
+			}
+			out = append(out, head)
+			for j, s := range p.Steps {
+				line := fmt.Sprintf("  %d. %s", j+1, s.Option)
+				if s.Means != "" {
+					line += " (" + strings.TrimSuffix(s.Means, ".") + ")"
+				}
+				if s.Gate != "" {
+					line += ". Her rules' answer if it were asked now: " + s.Gate
+				}
+				if s.Leaves != "" {
+					line += ". Alone it " + s.Leaves + ": the next step is needed too"
+				}
+				out = append(out, line+".")
+			}
+		}
+		if len(r.Plans) > 1 {
+			out = append(out, "The ways are alternatives: any one is enough. Nothing has been done yet.")
+		} else {
+			out = append(out, "Every step of it is needed. Nothing has been done yet.")
+		}
+	default:
+		out = append(out, "No way to it by her rules from what is known now.")
+		for i, l := range r.Lacking {
+			if i == 4 {
+				break
+			}
+			out = append(out, "  lacking: "+l)
+		}
+		out = append(out, "Say what is so now more fully and ask again, or answer the person without a plan; do not ask them for other words.")
+	}
+	return strings.Join(out, "\n")
 }

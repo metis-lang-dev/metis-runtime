@@ -79,6 +79,10 @@ func TestWholePlansPastSeveralCausesAndOthersSteps(t *testing.T) {
 	if d := deeds(r.Plans[0]); d != "end music, end washing" && d != "end washing, end music" || !strings.Contains(r.Text(), "this step alone leaves noise high: a ") {
 		t.Errorf("%s", r.Text())
 	}
+	if b := r.Brief(); !strings.Contains(b, "the noise it makes goes with it). Her rules' answer if it were asked now: go. Alone it leaves noise high") ||
+		!strings.Contains(b, "Every step of it is needed") || strings.Contains(b, "level(") {
+		t.Errorf("brief: %s", b)
+	}
 	c, _ := pl.Plan(Request{World: []string{"on(music)", "on(washing)", "level(noise,high)"}, Goal: "level(noise,fair)", As: "owner"})
 	if c.Reachable() || len(c.Rejected) != 2 {
 		t.Errorf("CONTROL: without Whole: %s", c.Text())

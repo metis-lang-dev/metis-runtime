@@ -269,7 +269,7 @@ func (pl *Planner) Ask(world []string, q Question) (Result, error) {
 	var err error
 	if q.Want != "" {
 		if q.Goal, err = pl.read(q.Want, true); err != nil {
-			return Result{}, fmt.Errorf("the goal: %w. If none of these is what is wanted, the rules cannot plan it", err)
+			return Result{}, fmt.Errorf("the goal: %w. Choose the one nearest to what is wanted and ask again; if none is, her rules cannot plan this: answer the person yourself, and do not ask them for other words", err)
 		}
 	}
 	var notes []string

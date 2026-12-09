@@ -16,8 +16,8 @@ import (
 
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 
-	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
 	"github.com/metis-lang-dev/metis-runtime/internal/host"
+	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
 )
 
 type whyRef struct {
@@ -286,5 +286,26 @@ func TestAPutBackQuestionIsNoMaker(t *testing.T) {
 		if len(want[k]) == 0 || !reflect.DeepEqual(got[k], want[k]) {
 			t.Errorf("the end of the %s:\n  with the question put back %q\n  without it                 %q", k, got[k], want[k])
 		}
+	}
+}
+
+// What the director holds is read without changing it: the same list twice, and a question in between (answered and
+// taken away again) leaves it the same. CONTROL: a home that is no composition has no director to read.
+func TestDirectorHoldsIsARead(t *testing.T) {
+	s, _ := opened(t, Options{Composed: true}, "air")
+	before := s.DirectorHolds()
+	if len(before) == 0 {
+		t.Fatal("the director holds nothing")
+	}
+	all, none := func(string) bool { return true }, func(string) bool { return false }
+	if _, err := s.Question(all, none, "asker(owner)", "asked(begin,airing)"); err != nil {
+		t.Fatal(err)
+	}
+	if after := s.DirectorHolds(); !reflect.DeepEqual(after, before) {
+		t.Errorf("changed by reading or a question:\n before %v\n after  %v", before, after)
+	}
+	plain, _ := opened(t, Options{}, "air")
+	if h := plain.DirectorHolds(); h != nil {
+		t.Errorf("CONTROL: no composition, yet %v", h)
 	}
 }

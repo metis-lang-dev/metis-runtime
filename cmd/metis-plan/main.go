@@ -61,7 +61,7 @@ func main() {
 				fmt.Println("cannot be planned as asked: " + err.Error())
 				continue
 			}
-			fmt.Println(r.Text())
+			fmt.Println(r.Brief())
 		case "plan":
 			q, err := plan.Parse(rest)
 			if err != nil {

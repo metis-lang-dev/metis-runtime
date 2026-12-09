@@ -84,7 +84,6 @@ type ToolCall struct {
 	Args   map[string]any `json:"args"`
 }
 
-
 // ServeTools answers the tool port: tools() lists, call() runs one call (blocking until its outcome).
 func ServeTools(addr string, tools func() []Tool, call func(ToolCall) Outcome) (net.Listener, error) {
 	ln, err := net.Listen("tcp", addr)
