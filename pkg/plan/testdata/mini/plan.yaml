@@ -37,6 +37,7 @@ prefer: [level, on, short, have, done]
 words:
   music: [radio]
   high: [loud]
+  noise: [loud]
 right:
   - {from: level, to: level, set: {level: fair}}
   - {from: short, to: have}

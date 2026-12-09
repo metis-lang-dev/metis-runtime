@@ -152,6 +152,11 @@ func TestAskInPlainFields(t *testing.T) {
 	if err != nil || len(r.Plans) != 1 || deeds(r.Plans[0]) != "end music" || len(r.Notes) != 1 || !strings.Contains(r.Text(), `note: "people dancing" is nothing the rules plan from`) {
 		t.Errorf("loose phrases: %v %s", err, r.Text())
 	}
+	// a goal said by what is wrong names the thing, not the end: "not so loud" is the noise, fair
+	r, err = pl.Ask(nil, Question{Want: "not so loud", Now: []string{"radio on", "noise high"}, As: "owner"})
+	if err != nil || r.Already || len(r.Plans) != 1 || deeds(r.Plans[0]) != "end music" {
+		t.Errorf("said by what is wrong: %v %s", err, r.Brief())
+	}
 	// a goal not in the rules' words: what is said to be wrong now is put right, and that is said
 	r, err = pl.Ask(nil, Question{Want: "some peace", Now: []string{"radio on", "noise high"}, As: "owner"})
 	if err != nil || len(r.Plans) != 1 || deeds(r.Plans[0]) != "end music" || !strings.Contains(r.Brief(), `planned instead for what is said to be wrong now: noise fair`) {

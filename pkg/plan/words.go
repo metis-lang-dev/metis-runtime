@@ -277,6 +277,16 @@ func (pl *Planner) Ask(world []string, q Question) (Result, error) {
 	if q.Want != "" {
 		if q.Goal, unread = pl.read(q.Want, true); unread != nil {
 			q.Goal = nil
+		} else if w := pl.words(); w != nil {
+			// a goal said by what is wrong ("less damp", "not so loud") names the thing, not the end: a kind that
+			// is put right into itself takes the end's values (the quality, fair)
+			for _, r := range w.Right {
+				if r.From == q.Goal["kind"] && r.To == r.From {
+					for k, v := range r.Set {
+						q.Goal[k] = v
+					}
+				}
+			}
 		}
 	}
 	var notes []string
