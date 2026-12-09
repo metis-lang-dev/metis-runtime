@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/metis-lang-dev/metis-runtime/internal/rt"
 	"github.com/metis-lang-dev/metis-runtime/pkg/portlink"
 )
 
@@ -83,6 +84,11 @@ func open(t *testing.T, name, members string) *portlink.Member {
 		t.Fatal(err)
 	}
 	t.Cleanup(m.Close)
+	for _, port := range m.P.Wire.Ports["weight"] { // a choice of hers (the remedy offered): no way likelier here
+		if err := m.P.BindWeight(port, func([]string, rt.Counts) float64 { return 1 }); err != nil {
+			t.Fatal(err)
+		}
+	}
 	return m
 }
 
@@ -619,5 +625,46 @@ func TestKeepThreatened(t *testing.T) {
 	l.keep([]string{"threatened(journey,disruption)", "foreseen(rain,walk)", "noted(reserve,journey)"})
 	if len(l.Context) != 2 || l.Context[0] != "threatened(journey,disruption)" {
 		t.Errorf("kept %v", l.Context)
+	}
+}
+
+// "Set a timer" was done; "no timer needed" is a withdrawal, and the interpreter names the deed that ends it. Said
+// after the deed, a withdrawal takes it back: the director says what undoes a begin (activity), and that being the
+// deed named, the call is a request for it (the live gate, 2026-12-10: she left the timer, said "withdrawn", and
+// it rang). CONTROLS: with nothing done, the same call changes nothing; a withdrawal naming the deed that was done
+// (not what takes it back) changes nothing; a question about ending it changes nothing; her own deed is nobody's
+// request to withdraw; and taken back once, it is not taken back again.
+func TestAWithdrawalAfterTheDeedTakesItBack(t *testing.T) {
+	r := newRig(t)
+	end := Frame{"number": "1", "force": "withdrawal"}
+	if _, o, _ := r.Ask("owner", "timers", "CANCEL", end); o.Status != "declined" || o.Reason != "left" {
+		t.Fatalf("CONTROL: nothing was done, and a withdrawal ended a timer: %+v", o)
+	}
+	set, o, err := r.Ask("owner", "timers", "SET", Frame{"minutes": "10"})
+	r.control("a timer is set at the owner's request", err == nil && o.Status == "admitted")
+	r.Done(set, Outcome{Status: "sent"})
+	if _, o, _ := r.Ask("owner", "timers", "SET", Frame{"minutes": "10", "force": "withdrawal"}); o.Status != "declined" || o.Reason != "left" {
+		t.Errorf("CONTROL: a withdrawal naming the deed done did it again: %+v", o)
+	}
+	if _, o, _ := r.Ask("owner", "timers", "CANCEL", Frame{"number": "1", "force": "question"}); o.Status != "declined" || o.Reason != "left" {
+		t.Errorf("CONTROL: a question ended the timer: %+v", o)
+	}
+	back, o, err := r.Ask("owner", "timers", "CANCEL", end)
+	if err != nil || o.Status != "admitted" || o.Deed != "end" || o.Class != "timer" {
+		t.Fatalf("the withdrawal after the deed: %+v %v\n%v", o, err, r.Journal)
+	}
+	r.Done(back, Outcome{Status: "sent"})
+	if _, o, _ := r.Ask("owner", "timers", "CANCEL", end); o.Status != "declined" || o.Reason != "left" {
+		t.Errorf("CONTROL: taken back once, a second withdrawal ended a timer again: %+v", o)
+	}
+	hers, o, _ := r.Ask("nina", "timers", "SET", Frame{"minutes": "5"})
+	if o.Status == "admitted" {
+		r.Done(hers, Outcome{Status: "sent"})
+		if _, o, _ := r.Ask("owner", "timers", "CANCEL", end); o.Status != "declined" {
+			t.Errorf("CONTROL: her own timer was a person's request to withdraw: %+v", o)
+		}
+	}
+	if got := declinedText(Outcome{Reason: "left", Force: "withdrawal"}); !strings.Contains(got, "still stands") {
+		t.Errorf("what her voice is told of a withdrawal that changed nothing: %q", got)
 	}
 }

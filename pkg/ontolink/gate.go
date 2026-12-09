@@ -132,6 +132,10 @@ func declinedText(o Outcome) string {
 	case "doubted":
 		return "Not done: something speaks against it (" + strings.Join(o.Because, ", ") + "), and no person asked for it."
 	case "left":
+		if o.Force == "withdrawal" {
+			return "Nothing was changed: the person took back something they had said, and this call undoes nothing that was done for them. " +
+				"Whatever was done before still stands: never say it was withdrawn, cancelled or undone. If something of yours is to be undone, ask for that deed as a request."
+		}
 		return "Not done: nobody asked for it. " + saidAs(o.Force) + " Answer them in words; change nothing."
 	case "not_twice":
 		return "Not done again: it may have happened the first time, and twice would be more. Read how it is now, then ask for what is still missing."

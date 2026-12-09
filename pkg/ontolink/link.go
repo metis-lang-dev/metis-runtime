@@ -194,6 +194,7 @@ type Link struct {
 	tickets map[int]*ticket
 	nticket int
 	owes    []owed
+	did     map[string]string // a plugin's class → the deed a person asked for and she did last on it (happened)
 }
 
 func (l *Link) log(from, to, what, cause string) {
@@ -322,6 +323,14 @@ func (l *Link) ask(role, plugin, verb string, slots Frame) (Ticket, Outcome, err
 		}
 		edge, force = fmt.Sprintf("mentioned(%s,%s)", o.Deed, o.Class), x
 	}
+	// A withdrawal after the deed. Said before anything was done, a withdrawal leaves the deed it names. Said when
+	// what the person asked for is done already, it takes that back: the edge is then taken_back of the deed done,
+	// and the director says what takes it back (activity: undoes, restores, final). Only when that is the very deed
+	// this call names is the call a request for it; anything else stays a mention, and nothing is done.
+	back := ""
+	if d := l.did[plugin+" "+o.Class]; force == "withdrawal" && d != "" && d != o.Deed && l.T.Preds["taken_back"] {
+		edge, back = fmt.Sprintf("taken_back(%s,%s)", d, o.Class), d
+	}
 	// The manner of a request (the frame's "manner"): asked again with no outcome of the first seen, or asked for a
 	// while. The director says what that makes of the deed (activity: settles, piles, undoes, restores, final).
 	manner := ""
@@ -336,7 +345,7 @@ func (l *Link) ask(role, plugin, verb string, slots Frame) (Ticket, Outcome, err
 	err := l.flush() // what she is owed comes first: the answer may depend on it
 	var out []string
 	if err == nil {
-		if force == "" {
+		if force == "" || back != "" {
 			out, err = l.question(f, cause, edge, fmt.Sprintf("asker(%s)", role))
 		} else {
 			out, err = l.question(f, cause, edge, fmt.Sprintf("saying(%s)", force), fmt.Sprintf("asker(%s)", role))
@@ -350,6 +359,15 @@ func (l *Link) ask(role, plugin, verb string, slots Frame) (Ticket, Outcome, err
 	}
 	l.keep(out)
 	dk := fmt.Sprintf("(%s,%s)", o.Deed, o.Class)
+	if back != "" {
+		if has(out, "go"+dk) || has(out, "held"+dk) || has(out, "turned_away"+dk) {
+			l.log("link", role, fmt.Sprintf("taken back: %s a %s was done, and this takes it back: asked", back, o.Class), cause)
+			force = ""
+		} else {
+			l.log("link", role, fmt.Sprintf("not asked: %s a %s was done, and this is not what takes it back", back, o.Class), cause)
+			return Ticket{}, Outcome{Status: "declined", Reason: "left", Force: force, Deed: o.Deed, Class: o.Class}, nil
+		}
+	}
 	t := &ticket{Ticket: Ticket{Role: role, Plugin: plugin, Verb: verb, Deed: o.Deed, Class: o.Class}, f: f}
 	switch {
 	case force != "" && has(out, "deferred"+dk):
@@ -494,6 +512,7 @@ func (l *Link) done(t Ticket, o Outcome) error {
 	switch o.Status {
 	case "sent":
 		tk.sent = true
+		l.didIt(tk)
 		l.log("link", "link", fmt.Sprintf("ticket %d: sent, not yet confirmed", t.ID), cause)
 		return nil
 	case "confirmed":
@@ -549,6 +568,20 @@ func (l *Link) Confirmed(t Ticket) error {
 	return l.happened(tk, fmt.Sprintf("%s: %s on a %s (ticket %d), confirmed by a reading", t.Role, t.Deed, t.Class, t.ID))
 }
 
+// didIt keeps the last deed carried out on a plugin's class when a person asked for it: theirs to take back with a
+// word (ask: a withdrawal after the deed). Sent counts: what went to a device may well have been done. A deed of
+// her own, or of a routine, is nobody's request to withdraw.
+func (l *Link) didIt(tk *ticket) {
+	if l.did == nil {
+		l.did = map[string]string{}
+	}
+	if person(tk.Role) {
+		l.did[tk.Plugin+" "+tk.Class] = tk.Deed
+	} else {
+		delete(l.did, tk.Plugin+" "+tk.Class)
+	}
+}
+
 // happened: the deed was done: the procedure it ends is over, the wait it ends is closed, and the director hears it.
 func (l *Link) happened(tk *ticket, cause string) error {
 	switch tk.Deed {
@@ -567,6 +600,7 @@ func (l *Link) happened(tk *ticket, cause string) error {
 			l.procs[tk.Proc] = p
 		}
 	}
+	l.didIt(tk)
 	_, err := l.tell(tk.f.with("for", tk.Proc), cause, fmt.Sprintf("noted(%s,%s)", tk.Deed, tk.Class))
 	return err
 }
