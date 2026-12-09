@@ -16,8 +16,10 @@ type Fact map[string]string
 
 // Question is a request in plain fields.
 type Question struct {
-	Goal         Fact     `json:"goal"`
+	Goal         Fact     `json:"goal,omitempty"`
+	Want         string   `json:"want,omitempty"`      // the goal as a phrase instead ("noise fair here"): Vocabulary.Wants
 	Situation    []Fact   `json:"situation,omitempty"` // what is so now, beside what the host knows
+	Now          []string `json:"now,omitempty"`       // the same as phrases ("music going here", "food short")
 	With         []string `json:"with,omitempty"`      // deeds to plan with only, each "deed class"
 	Without      []string `json:"without,omitempty"`   // deeds not to use
 	As           string   `json:"as,omitempty"`        // whose plan: a role
@@ -29,6 +31,7 @@ type Question struct {
 type Words struct {
 	Facts    map[string]string `yaml:"facts"`    // kind -> the atom, its slots in braces
 	Goals    []string          `yaml:"goals"`    // the kinds a goal may be
+	Say      map[string]string `yaml:"say"`      // kind -> the fact as a phrase, its slots in braces
 	Defaults map[string]string `yaml:"defaults"` // a slot left out
 }
 
@@ -39,6 +42,8 @@ type Vocabulary struct {
 	Facts map[string]map[string][]string // kind -> slot -> values
 	Goals []string
 	Deeds []string // "deed class"
+	Wants []string // every goal a plan rule can bring about, as a phrase (the declaration's say)
+	Says  []string // one phrase of each kind, as an example of how a fact is said
 }
 
 // Vocabulary reads the sandbox's words.
@@ -71,7 +76,93 @@ func (pl *Planner) Vocabulary() Vocabulary {
 		v.Deeds = append(v.Deeds, o.Deed+" "+o.Class)
 	}
 	sort.Strings(v.Deeds)
+	// the goals: what a plan rule leaves, of a kind a goal may be, said as a phrase
+	made := map[string]bool{}
+	for i := range pl.p.Wire.Events {
+		if pl.planEv[i] {
+			for _, c := range pl.p.Wire.Events[i].Produce {
+				made[c.Atom] = true
+			}
+		}
+	}
+	kinds := make([]string, 0, len(w.Facts))
+	for k := range w.Facts {
+		kinds = append(kinds, k)
+	}
+	sort.Strings(kinds)
+	for _, kind := range kinds {
+		say, re := w.Say[kind], pat(w.Facts[kind])
+		if say == "" {
+			continue
+		}
+		var all []string
+		for a := range pl.said {
+			if b := match(re, a); b != nil {
+				ph := phrase(say, b)
+				all = append(all, ph)
+				if made[a] && in(w.Goals, kind) {
+					v.Wants = append(v.Wants, ph)
+				}
+			}
+		}
+		sort.Strings(all)
+		if len(all) > 0 {
+			v.Says = append(v.Says, all[0])
+		}
+	}
+	sort.Strings(v.Wants)
 	return v
+}
+
+func phrase(say string, b map[string]string) string {
+	return hole.ReplaceAllStringFunc(say, func(m string) string { return words(b[m[1:len(m)-1]]) })
+}
+
+// read finds the fact a phrase says: the kind whose own words (the say's, beside its slots) are all in the phrase
+// and whose every slot has one of its values there (a slot with a default may be left out). The kind with the most
+// own words wins, so "cooking done" is not read as a cooking going on. Nothing found: the ways a fact is said.
+func (pl *Planner) read(ph string, goal bool) (Fact, error) {
+	w := pl.words()
+	if w == nil || len(w.Say) == 0 {
+		return nil, fmt.Errorf("this sandbox declares no phrases (plan.yaml: say)")
+	}
+	text := " " + strings.Join(strings.FieldsFunc(strings.ToLower(ph), func(r rune) bool {
+		return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9')
+	}), " ") + " "
+	voc := pl.Vocabulary()
+	var best Fact
+	bestOwn := -1
+	for kind, say := range w.Say {
+		if goal && !in(w.Goals, kind) {
+			continue
+		}
+		own, ok := 0, true
+		for _, t := range strings.Fields(hole.ReplaceAllString(say, " ")) {
+			own++
+			ok = ok && strings.Contains(text, " "+t+" ")
+		}
+		f := Fact{"kind": kind}
+		for _, h := range hole.FindAllString(say, -1) {
+			s := h[1 : len(h)-1]
+			for _, x := range voc.Facts[kind][s] {
+				if strings.Contains(text, " "+words(x)+" ") && len(x) > len(f[s]) {
+					f[s] = x
+				}
+			}
+			ok = ok && (f[s] != "" || w.Defaults[s] != "")
+		}
+		if ok && own > bestOwn {
+			best, bestOwn = f, own
+		}
+	}
+	if best == nil {
+		ways := voc.Says
+		if goal {
+			ways = voc.Wants
+		}
+		return nil, fmt.Errorf("%q is not said in the rules' words. Say it like one of: %s", ph, strings.Join(ways, "; "))
+	}
+	return best, nil
 }
 
 func (pl *Planner) words() *Words {
@@ -144,6 +235,19 @@ func (pl *Planner) atom(f Fact, goal bool) (string, error) {
 // Ask answers a question in plain fields: the world the host holds (atoms), the situation added, the goal planned.
 // A fact that cannot be said is an error for whoever asked, in words.
 func (pl *Planner) Ask(world []string, q Question) (Result, error) {
+	var err error
+	if q.Want != "" {
+		if q.Goal, err = pl.read(q.Want, true); err != nil {
+			return Result{}, fmt.Errorf("the goal: %w", err)
+		}
+	}
+	for _, ph := range q.Now {
+		f, err := pl.read(ph, false)
+		if err != nil {
+			return Result{}, fmt.Errorf("the situation: %w", err)
+		}
+		q.Situation = append(q.Situation, f)
+	}
 	goal, err := pl.atom(q.Goal, true)
 	if err != nil {
 		return Result{}, fmt.Errorf("the goal: %w", err)

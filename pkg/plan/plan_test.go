@@ -108,6 +108,18 @@ func TestAskInPlainFields(t *testing.T) {
 			t.Errorf("%v: %v (want %q)", q.Goal, err, want)
 		}
 	}
+	// the same in phrases: a goal and a situation as they are said, read by the rules' own words
+	r, err = pl.Ask(nil, Question{Want: "the noise fair, please", Now: []string{"Music ON", "noise high"}, As: "owner"})
+	if err != nil || len(r.Plans) != 1 || deeds(r.Plans[0]) != "end music" {
+		t.Errorf("phrases: %v %+v", err, r)
+	}
+	r, err = pl.Ask(nil, Question{Want: "cooking done", Now: []string{"food short"}, As: "owner"})
+	if err != nil || len(r.Plans) != 1 || deeds(r.Plans[0]) != "add entry, begin cooking" {
+		t.Errorf("phrases, two steps: %v %+v", err, r)
+	}
+	if _, err := pl.Ask(nil, Question{Want: "a quiet evening"}); err == nil || !strings.Contains(err.Error(), "Say it like one of: cooking done; food there; noise fair") {
+		t.Errorf("CONTROL: a goal not in the rules' words: %v", err)
+	}
 	v := pl.Vocabulary()
 	if strings.Join(v.Deeds, ",") != "add entry,begin cooking,end cooking,end entry,end food,end music,end washing" || strings.Join(v.Facts["short"]["thing"], ",") != "food" {
 		t.Errorf("vocabulary: %+v", v)

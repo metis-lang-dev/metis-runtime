@@ -27,3 +27,9 @@ facts:
   done: "made({thing})"
 goals: [level, done, have]
 defaults: {quality: noise}
+say:
+  level: "{quality} {level}"
+  on: "{thing} on"
+  short: "{thing} short"
+  have: "{thing} there"
+  done: "{thing} done"
