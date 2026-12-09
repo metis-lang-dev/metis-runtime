@@ -333,11 +333,14 @@ var handleKinds = map[string]string{"light": "lights", "unit": "units", "tv": "t
 // HandleWords are the map's handles for the intents' cards (the slots it binds, with their words), by kind, in the
 // map's order: they replace the intent.yaml's handles of those kinds, so one image serves every home (the user,
 // 2026-11-29). A kind's unnamed words ("the light") are its one device's own where the home has one; where it has
-// more, they are the unnamed handle's (la, ua: refused with the rooms that have one, which room?).
+// more, they are the unnamed handle's (la, ua: refused with the rooms that have one, which room?). A kind the map has
+// none of is there too, with no handle: the card's own (its SITL's words, written by gen_map.py) never name a device
+// this home does not have (an office with no light: "the light" was the SITL studio's l1, turned on in words only).
 func (m *HomeMap) HandleWords() (order, words map[string][]string) {
 	order, words = map[string][]string{}, map[string][]string{}
 	for kind, sec := range handleKinds {
 		rs := m.section(sec)
+		order[kind] = []string{}
 		u, named := m.Unnamed[sec]
 		for _, role := range rs {
 			w := append([]string(nil), m.Words[role]...)

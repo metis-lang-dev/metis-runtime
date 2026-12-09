@@ -96,3 +96,25 @@ func TestTheRoomsWithADeviceAreSaid(t *testing.T) {
 		t.Error("a device's name is the card's, not the host's")
 	}
 }
+
+// A map with none of a kind replaces the card's handles of it with none (plagiator, 2026-12-09: the office harness
+// with no home provider turned "the light", the card's SITL studio l1, on in words). CONTROL: the map's lights stay.
+func TestAKindTheMapHasNoneOfHasNoHandle(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "home.map.json")
+	if err := os.WriteFile(p, []byte(`{"rooms": {}, "lights": {}, "thermometers": {}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m, err := LoadHomeMap(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	order, _ := m.HandleWords()
+	for _, kind := range []string{"light", "room", "unit", "tv", "irdev"} {
+		if rs, ok := order[kind]; !ok || len(rs) != 0 {
+			t.Errorf("%s: %v %v", kind, rs, ok)
+		}
+	}
+	if order, _ := loadFive(t).HandleWords(); len(order["light"]) != 4 {
+		t.Errorf("CONTROL: lights %v", order["light"])
+	}
+}

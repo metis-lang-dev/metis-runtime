@@ -29,3 +29,26 @@ func TestTheMapsHandlesReplaceTheCards(t *testing.T) {
 		t.Errorf("reading lamp: %q %s", h, why)
 	}
 }
+
+// A kind the map has none of (an empty order) leaves the card with no handle of it: "the light" is the standing
+// fallback (lx: "there is no such light"), never the card's own l1. CONTROL: the card's handle before.
+func TestAKindTheMapHasNoneOfLeavesOnlyTheFallback(t *testing.T) {
+	s := &Spec{Card: Card{Handles: map[string][]Handle{
+		"light": {{Name: "l1", Match: map[string]any{"description": []any{"light", "studio light"}}}}},
+		Fallback: map[string]string{"light": "lx"}}}
+	var used []string
+	if h, _ := NewMapper(s.Card).resolve("light", "device", map[string]any{"device": "light"}, &used, false); h != "l1" {
+		t.Fatalf("CONTROL: the card's light: %q", h)
+	}
+	got := s.WithHandles(map[string][]string{"light": {}}, map[string][]string{})
+	if hs := got.Card.Handles["light"]; len(hs) != 0 {
+		t.Errorf("handles kept: %v", hs)
+	}
+	m := NewMapper(got.Card)
+	if h, _ := m.resolve("light", "device", map[string]any{"device": "light"}, &used, false); h != "" {
+		t.Errorf("strict: %q", h)
+	}
+	if h, _ := m.resolve("light", "device", map[string]any{"device": "light"}, &used, true); h != "lx" {
+		t.Errorf("fallback: %q", h)
+	}
+}
