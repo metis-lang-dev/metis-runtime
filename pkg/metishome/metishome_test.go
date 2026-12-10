@@ -70,7 +70,7 @@ func TestTheLibraryServesTheHome(t *testing.T) {
 	for _, tl := range s.Tools() {
 		names = append(names, tl.Function.Name)
 	}
-	if strings.Join(names, " ") != "home_lights home_air home_media home_scenes home_comfort" {
+	if strings.Join(names, " ") != "home_lights home_air home_scenes home_comfort" {
 		t.Fatalf("tools %v", names)
 	}
 	defer beating(s)()
@@ -252,7 +252,7 @@ func joinOn(w *semhome.Home, root, pkg string) error {
 
 // TestTheComposedHomeRoutesAScene: the home's composition (nina-live/catalog/domains, its image built)
 // under its director, on the tick: the night scene's three wishes are routed by the director's rules to the
-// lights, the air and the media (no host fan-out), and each package settles its devices by its sweep rules.
+// lights and the air (no host fan-out; no TV since 2026-12-10), and each package settles its devices by its sweep rules.
 func TestTheComposedHomeRoutesAScene(t *testing.T) {
 	t.Setenv("METIS_HOME_HA", "")
 	root := homeWorld(t)
@@ -271,7 +271,7 @@ func TestTheComposedHomeRoutesAScene(t *testing.T) {
 	if err != nil {
 		t.Skip(err) // no built image: metisc build . in nina-live/catalog/domains
 	}
-	if len(s.Tools()) != 5 {
+	if len(s.Tools()) != 4 {
 		t.Fatalf("%d tools", len(s.Tools()))
 	}
 	stop := beating(s)
@@ -286,7 +286,7 @@ func TestTheComposedHomeRoutesAScene(t *testing.T) {
 	stop()
 	mu.Lock()
 	defer mu.Unlock()
-	want := map[[2]string]bool{{"lights", "scene_lights(night)"}: true, {"air", "scene_air(night)"}: true, {"media", "scene_media(night)"}: true}
+	want := map[[2]string]bool{{"lights", "scene_lights(night)"}: true, {"air", "scene_air(night)"}: true}
 	for _, g := range goals {
 		delete(want, g)
 	}
@@ -294,7 +294,7 @@ func TestTheComposedHomeRoutesAScene(t *testing.T) {
 		t.Fatalf("not routed: %v (goals %v)", want, goals)
 	}
 	joined := strings.Join(said, "\n")
-	for _, p := range []string{"lights ", "air ", "media "} {
+	for _, p := range []string{"lights ", "air "} {
 		if !strings.Contains(joined, p) {
 			t.Fatalf("no line from %s after the scene:\n%s", p, joined)
 		}
@@ -337,14 +337,14 @@ func TestIntentsRouteThroughTheDirector(t *testing.T) {
 	for _, c := range []struct {
 		tool string
 		args map[string]any
-	}{{"home_scenes", map[string]any{"intent": "NIGHT"}}, {"home_media", map[string]any{"intent": "ON", "device": "tv"}}, {"home_media", map[string]any{"intent": "OFF", "device": "tv"}}} {
+	}{{"home_scenes", map[string]any{"intent": "NIGHT"}}, {"home_lights", map[string]any{"intent": "ON", "device": "hallway light"}}, {"home_lights", map[string]any{"intent": "OFF", "device": "hallway light"}}} {
 		if o := s.Call(ctx, c.tool, c.args); o.Status == "error" {
 			t.Fatalf("%s: %+v", c.tool, o)
 		}
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if strings.Join(arrivals, " ") != "ask_scenes ask_media ask_media" || strings.Join(relays, " ") != "scenes media media" {
+	if strings.Join(arrivals, " ") != "ask_scenes ask_lights ask_lights" || strings.Join(relays, " ") != "scenes lights lights" {
 		t.Fatalf("arrivals %v, relays %v", arrivals, relays)
 	}
 }
@@ -421,12 +421,15 @@ func TestABeatSettlesTheWorldOnce(t *testing.T) {
 	if err != nil {
 		t.Skip(err)
 	}
+	mu.Lock()
+	before := settles // the start's own
+	mu.Unlock()
 	for i := 0; i < 6; i++ {
 		s.Beat()
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if settles < 5 || settles > 6 {
+	if settles -= before; settles != 6 {
 		t.Fatalf("%d settles in 6 beats, want one a beat", settles)
 	}
 }

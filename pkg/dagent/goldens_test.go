@@ -28,7 +28,7 @@ var goldenPackages = []string{"dog", "plant"}
 
 // homeGoldenPackages: the home world's packages (metis-worlds `home`; $METIS_HOME_WORLD, else the
 // sibling metis-worlds checkout's home/), held to their goldens the same way.
-var homeGoldenPackages = []string{"lights", "air", "media", "scenes", "comfort"}
+var homeGoldenPackages = []string{"lights", "air", "scenes", "comfort"}
 
 // goldenHost is the golden's word for a runtime's plugin spec (metis.domain.day HOST).
 const goldenHost = "<host>"
