@@ -104,7 +104,15 @@ func verbNames(v any) []string {
 // toolFor is the package's tool: its manifest line and its schema, described.
 // ToolFor is package pkg's tool under the catalog root: home_<pkg>, its intents and slots.
 func ToolFor(root, pkg string) (Tool, error) {
-	dir := filepath.Join(root, "domains", pkg)
+	return toolFor(filepath.Join(root, "domains", pkg), pkg, root)
+}
+
+// ToolForDir is package pkg's tool from the folder with its intent.yaml, wherever it is: an installed plugin's own
+// package (ontolink.Package's Dir) is not under the catalog's domains, and the home's map names none of its handles.
+func ToolForDir(dir, pkg string) (Tool, error) { return toolFor(dir, pkg, "") }
+
+// toolFor: root is the catalog whose home map names the package's devices ("": none).
+func toolFor(dir, pkg, root string) (Tool, error) {
 	b, err := os.ReadFile(filepath.Join(dir, "intent.yaml"))
 	if err != nil {
 		return Tool{}, err
@@ -142,8 +150,10 @@ func ToolFor(root, pkg string) (Tool, error) {
 		}
 	}
 	rank := yamlRank(hn)
-	if m, err := host.LoadHomeMap(host.HomeMapPath(root)); err == nil { // the home's map names its devices (HandleWords)
-		known, rank = mapKnown(known, m)
+	if root != "" {
+		if m, err := host.LoadHomeMap(host.HomeMapPath(root)); err == nil { // the home's map names its devices (HandleWords)
+			known, rank = mapKnown(known, m)
+		}
 	}
 	slots := &spec.Slots
 	strs := 0 // the string slots: the only one takes the package's names

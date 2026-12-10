@@ -936,3 +936,55 @@ func TestReadSkillsWithNoSkillsFile(t *testing.T) {
 		t.Fatalf("got %v, %v; want no bridges and no error", got, err)
 	}
 }
+
+// A plugin turned off is taken away: its cooking is over for her director, its verbs reach nothing, its runtime is
+// closed; added again (turned on), it works as before. Her own domains are never taken away.
+func TestAPluginTakenAwayLeavesNothingGoing(t *testing.T) {
+	r, _, _ := gateRig(t)
+	delete(r.Plugins, "kitchen")
+	load := func() *Plugin {
+		t.Helper()
+		p, err := Load(r.T, kitchenPackage(t), "nina_ontology 2")
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.Readings = func(string, Frame) []string { return []string{"step_is(work)", "laid_out", "supplies"} }
+		if err := r.Add("kitchen", p); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	load()
+	if o, err := r.Person("owner", "kitchen", "COOK", Frame{"recipe": "soup"}); err != nil || o.Status != "confirmed" || r.going("cooking") != 1 {
+		t.Fatalf("cook: %+v %v, going %d", o, err, r.going("cooking"))
+	}
+	if err := r.Remove("kitchen"); err != nil {
+		t.Fatal(err)
+	}
+	if r.going("cooking") != 0 || r.Plugins["kitchen"] != nil || len(r.procs) != 0 || r.current["kitchen"] != "" {
+		t.Errorf("taken away, something of it is left: going %d, procs %v, current %v", r.going("cooking"), r.procs, r.current)
+	}
+	for id, tk := range r.tickets {
+		if tk.Plugin == "kitchen" {
+			t.Errorf("its ticket %d is left", id)
+		}
+	}
+	if o, err := r.Person("owner", "kitchen", "COOK", Frame{"recipe": "soup"}); err == nil && o.Status == "confirmed" {
+		t.Errorf("taken away, it still cooks: %+v", o)
+	}
+	if err := r.Remove("kitchen"); err == nil {
+		t.Error("CONTROL: taken away twice")
+	}
+	load() // turned on again
+	if o, err := r.Person("owner", "kitchen", "COOK", Frame{"recipe": "soup"}); err != nil || o.Status != "confirmed" || r.going("cooking") != 1 {
+		t.Errorf("CONTROL: added again, it does not cook: %+v %v, going %d", o, err, r.going("cooking"))
+	}
+	for name, p := range r.Plugins {
+		if p.M == nil {
+			if err := r.Remove(name); err == nil || r.Plugins[name] == nil {
+				t.Errorf("CONTROL: her own %s was taken away: %v", name, err)
+			}
+			break
+		}
+	}
+}

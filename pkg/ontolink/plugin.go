@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
@@ -133,6 +134,53 @@ func (l *Link) Add(name string, p *Plugin) error {
 	}
 	l.Plugins[name] = p
 	return nil
+}
+
+// Remove takes away a plugin the link runs itself (Load, Add): it was turned off, updated or uninstalled. Its
+// tickets are dropped, each procedure of its still open is over and her director hears it ended (noted(end,class)),
+// as when it is ended by a deed, so nothing of it is left going; then its own runtime is closed. Her own domains and
+// a plugin's stub offers (no runtime of their own) are not taken away. Called as Ask is: never beside the gate.
+func (l *Link) Remove(name string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	p := l.Plugins[name]
+	if p == nil {
+		return fmt.Errorf("%s: no such plugin", name)
+	}
+	if p.M == nil {
+		return fmt.Errorf("%s is not a plugin the link runs: it is not taken away", name)
+	}
+	delete(l.Plugins, name)
+	for id, t := range l.tickets {
+		if t.Plugin == name {
+			delete(l.tickets, id)
+		}
+	}
+	var open []string
+	for id, pr := range l.procs {
+		if pr.plugin == name {
+			open = append(open, id)
+		}
+	}
+	slices.Sort(open)
+	var first error
+	for _, id := range open {
+		class := l.procs[id].class
+		delete(l.procs, id)
+		l.log("link", "link", "procedure "+id+" of "+name+" is over: the plugin was taken away", "")
+		if _, err := l.tell(Frame{"for": id}, name+" was taken away", fmt.Sprintf("noted(end,%s)", class)); err != nil && first == nil {
+			first = err
+		}
+	}
+	delete(l.current, name)
+	for k := range l.did {
+		if strings.HasPrefix(k, name+" ") {
+			delete(l.did, k)
+		}
+	}
+	l.log("link", name, "taken away", "")
+	p.M.Close()
+	return first
 }
 
 // PluginGate joins installed plugins to the home's director when the home's own gate is off (the default: the user,

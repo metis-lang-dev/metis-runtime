@@ -3,6 +3,7 @@ package metishome
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -69,5 +70,36 @@ func TestASlotOfAKindTheMapHasNoneOfSaysSo(t *testing.T) {
 	t.Setenv("METIS_HOME_MAP", p)
 	if d := desc("device"); !strings.Contains(d, "no device the rules know of") || strings.Contains(d, "living room") {
 		t.Errorf("device: %q", d)
+	}
+}
+
+// An installed plugin's package is read where it is: its card is the same as from a catalog's domains.
+func TestToolForDirReadsAPackageWhereItIs(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "domains", "kitchen")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	spec := "verbs:\n  - {verb: COOK, meaning: start cooking a recipe}\n  - {verb: STOP, meaning: stop cooking}\nslots:\n  recipe: string\n"
+	if err := os.WriteFile(filepath.Join(dir, "intent.yaml"), []byte(spec), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	apart := filepath.Join(t.TempDir(), "dir") // as an install has it: not under domains/
+	if err := os.CopyFS(apart, os.DirFS(dir)); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ToolForDir(apart, "kitchen")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := ToolFor(root, "kitchen")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Function.Name != "home_kitchen" || !reflect.DeepEqual(got, want) {
+		t.Errorf("apart %+v\nunder domains %+v", got, want)
+	}
+	if _, err := ToolForDir(filepath.Join(t.TempDir(), "none"), "kitchen"); err == nil {
+		t.Error("CONTROL: a folder with no intent.yaml gave a card")
 	}
 }
