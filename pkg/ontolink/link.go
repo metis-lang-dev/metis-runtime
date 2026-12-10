@@ -303,6 +303,18 @@ func (l *Link) ask(role, plugin, verb string, slots Frame) (Ticket, Outcome, err
 		case p.Bridge.Kind == "replays":
 			l.log(role, "link", verb+" replays an earlier request: ask for that request itself", cause)
 			return Ticket{}, declined("cannot"), nil
+		case mine && own.Toward != "" && slots["force"] != "" && slots["force"] != "request":
+			if _, led := p.Bridge.Offers[own.Toward]; !led {
+				return Ticket{}, declined("cannot"), nil
+			}
+			t, o, err := l.ask(role, plugin, own.Toward, slots) // the deed it leads to, as it was said
+			if err != nil || o.Status != "admitted" {
+				l.log("link", role, verb+": a draft toward "+own.Toward+", said as "+slots["force"]+": "+o.Reason, cause)
+				return Ticket{}, o, err
+			}
+			l.done(t, Outcome{Status: "dropped"}) // the director takes it as asked: the draft passes, the deed waits for its yes
+			l.log(role, "link", verb+": a draft the director takes as asked, passed", cause)
+			return Ticket{Role: role, Plugin: plugin, Verb: verb, Read: true}, Outcome{Status: "admitted"}, nil
 		case p.Bridge.Kind == "reads" && p.Bridge.Verbs[verb], mine && own.Effects == "state":
 			l.log(role, "link", verb+": no deed of hers, passed", cause)
 			return Ticket{Role: role, Plugin: plugin, Verb: verb, Read: true}, Outcome{Status: "admitted"}, nil

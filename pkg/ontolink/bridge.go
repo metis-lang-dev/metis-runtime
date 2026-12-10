@@ -132,6 +132,11 @@ func (t *Tables) which(deed, class string) bool {
 type Own struct {
 	Cmd     string `yaml:"cmd"`
 	Effects string `yaml:"effects"` // state: easily taken back; anything else is declined (the director cannot agree to it)
+	// Toward: a draft, the first half of the offered verb it names (PROPOSE toward KEEP: read back, kept at the yes).
+	// Asked for, a draft is no deed and passes. Said as anything else it is that deed mentioned, and what becomes of
+	// it is the director's word: a remark must not draft what nobody asked for (the live gate, 2026-12-10: "I've
+	// just started cooking pasta" drafted a daily routine).
+	Toward string `yaml:"toward"`
 }
 
 // Report: what one of a plugin's reports is to her.

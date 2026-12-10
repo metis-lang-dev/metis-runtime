@@ -690,3 +690,26 @@ func TestAStatementIsNotedAndAsksForNothingElse(t *testing.T) {
 		t.Errorf("what her voice is told: %q", got)
 	}
 }
+
+// A draft is the first half of a deed: PROPOSE reads a routine back, and KEEP arms it at the person's yes. Asked
+// for, a draft passes as no deed of hers. Said as a statement it is the deed it leads to, mentioned: left.
+// CONTROL: a read with no deed behind it (LIST) answers whatever the turn was.
+func TestADraftSaidAsARemarkIsLeft(t *testing.T) {
+	r := newRig(t)
+	p := r.Plugins["routines"]
+	if p == nil || p.Bridge.Own["PROPOSE"].Toward == "" {
+		t.Skip("this catalog's routines name no draft")
+	}
+	if _, o, _ := r.Ask("owner", "routines", "PROPOSE", Frame{"force": "statement"}); o.Status != "declined" || o.Reason != "left" {
+		t.Errorf("a remark drafted a routine: %+v", o)
+	}
+	if tk, o, _ := r.Ask("owner", "routines", "PROPOSE", nil); o.Status != "admitted" || !tk.Read {
+		t.Errorf("a draft asked for: %+v %+v", o, tk)
+	}
+	if tk, o, _ := r.Ask("owner", "routines", "PROPOSE", Frame{"force": "request"}); o.Status != "admitted" || !tk.Read {
+		t.Errorf("a draft said as a request: %+v %+v", o, tk)
+	}
+	if tk, o, _ := r.Ask("owner", "routines", "LIST", Frame{"force": "statement"}); o.Status != "admitted" || !tk.Read {
+		t.Errorf("CONTROL: a read was refused: %+v %+v", o, tk)
+	}
+}
