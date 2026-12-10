@@ -210,8 +210,8 @@ func TestABridgeIsRefusedWithItsReason(t *testing.T) {
 	defer os.WriteFile(filepath.Join(dir, "bridge.yaml"), orig, 0o644)
 	for _, c := range [][3]string{
 		{"ontology: nina_ontology 2", "ontology: nina_ontology 1", "it speaks"},
-		{"class: cooking, labels: {en: {pref: recipe", "class: baking, labels: {en: {pref: recipe", "not one of her classes"},
-		{"recipe:     {match: broad,", "recipe:     {match: close,", "none of its concepts is that class"},
+		{"class: cooking, labels: {en: {pref: cooking", "class: baking, labels: {en: {pref: cooking", "not one of her classes"},
+		{"cooking:    {match: exact,", "cooking:    {match: close,", "none of its concepts is that class"},
 		{"{deed: begin,  class: cooking, cmd: start,  about: recipe}", "{deed: begin,  class: rain, cmd: start}", "does not apply"},
 		{"{deed: begin,  class: cooking, cmd: start,  about: recipe}", "{deed: begin,  class: bathing, cmd: start}", "not marked"},
 		{"  PAUSE:  {deed: pause,  class: cooking, cmd: pause}\n", "", "neither offered nor its own"},
