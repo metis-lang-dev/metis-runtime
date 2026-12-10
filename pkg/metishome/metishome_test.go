@@ -252,7 +252,7 @@ func joinOn(w *semhome.Home, root, pkg string) error {
 
 // TestTheComposedHomeRoutesAScene: the home's composition (nina-live/catalog/domains, its image built)
 // under its director, on the tick: the night scene's three wishes are routed by the director's rules to the
-// lights and the air (no host fan-out; no TV since 2026-12-10), and each package settles its devices by its sweep rules.
+// lights as its light scope, the air following the home's mode (no host fan-out; no TV since 2026-12-10), and each package settles its devices by its sweep rules.
 func TestTheComposedHomeRoutesAScene(t *testing.T) {
 	t.Setenv("METIS_HOME_HA", "")
 	root := homeWorld(t)
@@ -286,7 +286,7 @@ func TestTheComposedHomeRoutesAScene(t *testing.T) {
 	stop()
 	mu.Lock()
 	defer mu.Unlock()
-	want := map[[2]string]bool{{"lights", "scene_lights(night)"}: true, {"air", "scene_air(night)"}: true}
+	want := map[[2]string]bool{{"lights", "apply_light_scope(night,rx,lx)"}: true} // the scene's light scope (the air follows the mode)
 	for _, g := range goals {
 		delete(want, g)
 	}
@@ -294,9 +294,9 @@ func TestTheComposedHomeRoutesAScene(t *testing.T) {
 		t.Fatalf("not routed: %v (goals %v)", want, goals)
 	}
 	joined := strings.Join(said, "\n")
-	for _, p := range []string{"lights ", "air "} {
+	for _, p := range []string{"lights "} { // the air follows the mode through a world, not this harness (nina-live core TestTheNightSceneQuietsTheVentilation)
 		if !strings.Contains(joined, p) {
-			t.Fatalf("no line from %s after the scene:\n%s", p, joined)
+			t.Fatalf("no line from %s after the scene:\n%s\ngoals %v", p, joined, goals)
 		}
 	}
 	t.Logf("goals %v\n%s", goals, joined)
