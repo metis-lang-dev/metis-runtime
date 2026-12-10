@@ -894,7 +894,12 @@ type HomeWorld struct {
 	prevTri    map[string]tri    // cold_r, warm_r, humid_r, out_u, home, sun
 	lastBeat   int
 	hasBeat    bool
-	lastR      map[string]bool
+	// clock: the service's beats (NextBeat), when a service beats the world: every view reads the world once a
+	// beat whatever its own count (a specialist the director left inactive does not tick, so the views' counts
+	// differ, and each read settled the world again: nine settles a beat on Pascal, 2026-12-10)
+	clock   int
+	clocked bool
+	lastR   map[string]bool
 	// the simulated world's levels (homeLevels): a unit's commanded power until its grace ends, the power
 	// last believed, the beats it has run (the outside sensor's warm-up)
 	commanded map[string]homeCmd
@@ -929,9 +934,20 @@ func HomeMapPath(root string) string {
 	return filepath.Join(root, "world", "home.map.json")
 }
 
+// NextBeat: the service's next beat; the views' readings are computed once for it.
+func (w *HomeWorld) NextBeat() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.clocked = true
+	w.clock++
+}
+
 // Readings are the readings every package draws from, computed once per beat number.
 func (w *HomeWorld) Readings(beat int) map[string]bool {
 	key := beat
+	if w.clocked {
+		key = w.clock
+	}
 	if sem, ok := w.Back.(*HomeSem); ok && sem.OwnClock { // the world's own settle, not each view's beat count
 		key = sem.Gen()
 	}

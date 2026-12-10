@@ -377,10 +377,13 @@ func (s *Service) Settle() bool {
 	return true
 }
 
-// Beat is one beat of the rules.
+// Beat is one beat of the rules: the world read (and, without its own clock, settled) once for all of them.
 func (s *Service) Beat() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if w, err := s.proc.Shared().Home(); err == nil && w != nil {
+		w.NextBeat()
+	}
 	if s.o.Gate != nil {
 		s.sweep(time.Now())
 	}
