@@ -472,6 +472,46 @@ func TestHerProposalForASkillGoesToItsHost(t *testing.T) {
 	}
 }
 
+// Considered, an edge's conclusions are returned and her own proposals are her host's to say: none is carried out,
+// each is journaled as such; told late (the director busy), they go to Considered. CONTROL: Tell carries the same
+// proposal out.
+func TestAnEdgeConsideredCarriesNothingOut(t *testing.T) {
+	r := newRig(t)
+	r.readings = []string{"at(cooking,here)"}
+	out, err := r.Consider(Frame{"room": "kitchen"}, "became(freshness,here,low)")
+	if err != nil || !has(out, "propose(begin,airing)") {
+		t.Fatalf("considered: %v %v", out, err)
+	}
+	if len(r.carried) != 0 || r.going("airing") != 0 {
+		t.Fatalf("carried out: %+v", r.carried)
+	}
+	said := false
+	for _, c := range r.Journal {
+		said = said || c.To == "host" && c.What == "not carried out: its host says it: propose(begin,airing)"
+		if c.To == "air" || strings.HasPrefix(c.What, "her own") {
+			t.Errorf("a crossing of her own: %+v", c)
+		}
+	}
+	if !said {
+		t.Errorf("not journaled as her host's: %+v", r.Journal)
+	}
+	// told late: the director busy, it is owed; at the next flush what it concluded goes to Considered, not carried
+	d := &busyDirector{Director: r.D, n: 1}
+	r.D = d
+	var late []string
+	r.Considered = func(_ Frame, _ string, out []string) { late = out }
+	if out, err := r.Consider(Frame{"room": "kitchen"}, "became(freshness,here,low)"); err != nil || out != nil || r.Owed() != 1 {
+		t.Fatalf("busy: %v %v, owed %d", out, err, r.Owed())
+	}
+	if err := r.Flush(); err != nil || !has(late, "propose(begin,airing)") || len(r.carried) != 0 {
+		t.Fatalf("told late: %v %v, carried %+v", late, err, r.carried)
+	}
+	// CONTROL: told, the same edge's proposal is carried out
+	if _, err := r.Tell(Frame{"room": "kitchen"}, "became(freshness,here,low)"); err != nil || r.proposed("begin", "airing") == nil {
+		t.Errorf("CONTROL: Tell carried nothing out: %v %+v", err, r.carried)
+	}
+}
+
 // What nothing explains is the model's; its proposal is her idea, and the director decides what becomes of it. A
 // person is not made to wait for the model.
 func TestTheModelsTurn(t *testing.T) {

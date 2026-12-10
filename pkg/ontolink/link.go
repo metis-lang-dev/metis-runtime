@@ -93,6 +93,7 @@ type owed struct {
 	f     Frame
 	cause string
 	atoms []string
+	held  bool // told by Consider: her proposals are her host's to say, not carried out
 }
 
 func declined(reason string) Outcome { return Outcome{Status: "declined", Reason: reason} }
@@ -184,6 +185,9 @@ type Link struct {
 	Carry func(Proposal)
 	// Say: a suggestion or an alert, for her voice
 	Say func(Said)
+	// Considered: what an edge told by Consider concluded when it was told late (owed: the director was busy, or
+	// something was owed before it): its host's to say, as Consider's answer is. nil: journaled only.
+	Considered func(f Frame, cause string, out []string)
 	// Propose: the model's turn on a question the ontology left open: a deed on a class, or nothing
 	Propose func(Note) (deed, class string, ok bool)
 	Now     func() time.Time
@@ -637,6 +641,29 @@ func (l *Link) Tell(f Frame, atoms ...string) ([]string, error) {
 	return l.tell(f, "the world", atoms...)
 }
 
+// Consider tells the director an edge as Tell does, and returns what it concludes, but carries none of her own
+// proposals out: each propose(D,K) among them is her host's to say (an offer to the person, whose yes is then a
+// request like any other), journaled as a crossing "not carried out: its host says it". Suggestions and alerts go
+// to Say as with Tell. Owed (the director busy, or something owed before it): nil now, and what it concludes when
+// told goes to Considered.
+func (l *Link) Consider(f Frame, atoms ...string) ([]string, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if f == nil {
+		f = Frame{}
+	}
+	if len(l.owes) > 0 {
+		l.owes = append(l.owes, owed{f, "the world", atoms, true})
+		return nil, nil
+	}
+	out, err := l.toldAs(f, "the world", false, atoms...)
+	if errors.Is(err, ErrDirectorBusy) {
+		l.owes = append(l.owes, owed{f, "the world", atoms, true})
+		return nil, nil
+	}
+	return out, err
+}
+
 func (l *Link) keep(out []string) {
 	for _, a := range out {
 		for _, p := range []string{"cause(", "carried(", "foreseen(", "threatened(", "next_up(", "stands(", "overruled(", "unsure(", "wanted_for(", "because", "alert("} {
@@ -653,12 +680,12 @@ func (l *Link) tell(f Frame, cause string, atoms ...string) ([]string, error) {
 		f = Frame{}
 	}
 	if len(l.owes) > 0 {
-		l.owes = append(l.owes, owed{f, cause, atoms})
+		l.owes = append(l.owes, owed{f: f, cause: cause, atoms: atoms})
 		return nil, nil
 	}
 	out, err := l.told(f, cause, atoms...)
 	if errors.Is(err, ErrDirectorBusy) {
-		l.owes = append(l.owes, owed{f, cause, atoms})
+		l.owes = append(l.owes, owed{f: f, cause: cause, atoms: atoms})
 		return nil, nil
 	}
 	return out, err
@@ -676,9 +703,12 @@ func (l *Link) Flush() error {
 func (l *Link) flush() (err error) {
 	for len(l.owes) > 0 {
 		o := l.owes[0]
-		_, e := l.told(o.f, o.cause+" (told late)", o.atoms...)
+		out, e := l.toldAs(o.f, o.cause+" (told late)", !o.held, o.atoms...)
 		if errors.Is(e, ErrDirectorBusy) {
 			return e
+		}
+		if o.held && e == nil && l.Considered != nil {
+			l.Considered(o.f, o.cause+" (told late)", out)
 		}
 		l.owes = l.owes[1:]
 		if e != nil && err == nil {
@@ -696,6 +726,11 @@ func (l *Link) Owed() int {
 }
 
 func (l *Link) told(f Frame, cause string, atoms ...string) ([]string, error) {
+	return l.toldAs(f, cause, true, atoms...)
+}
+
+// toldAs: told; carry false: her own proposals are not carried out (Consider), only journaled.
+func (l *Link) toldAs(f Frame, cause string, carry bool, atoms ...string) ([]string, error) {
 	out, err := l.question(f, cause, atoms...)
 	if err != nil {
 		return nil, err
@@ -715,6 +750,8 @@ func (l *Link) told(f Frame, cause string, atoms ...string) ([]string, error) {
 		m := atom2.FindStringSubmatch(a)
 		switch {
 		case seen[a]: // two equal conclusions in one beat are one
+		case m != nil && m[1] == "propose" && !carry:
+			l.log("link", "host", "not carried out: its host says it: "+a, cause)
 		case m != nil && m[1] == "propose":
 			if err := l.hers(m[2], m[3], f, cause, because); err != nil {
 				return out, err
