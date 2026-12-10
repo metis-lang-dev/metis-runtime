@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode"
 )
 
@@ -25,12 +26,15 @@ type tEv struct {
 
 // Reads renders the T reads over a shell.
 type Reads struct {
-	Sh    *Shell
-	Text  string // the served catalog's source (the rule spans)
-	lines []string
-	spans map[string]span
-	tbl   []tEv       // canonical (normative) order
-	byW   map[int]int // wire index -> tbl index
+	Sh   *Shell
+	Text string // the served catalog's source (the rule spans)
+	// the index (the source's lines and rule spans, the events table) is
+	// built at the first read that needs it, not at start: a member's table
+	// is its events' count maps, and a Nina that is never asked to explain
+	// never needs it (claudia's Pocket heap: 49 MB of 162, built for every
+	// member at start)
+	ixOnce sync.Once
+	ix     *readsIndex
 	// Findings are the serving world's diagnostics' first lines (none on a
 	// bundle today: the catalog's compile warnings stay on the development
 	// stack) and their full texts.
@@ -46,28 +50,49 @@ var ruleHead = regexp.MustCompile(`^\s*(?:qui\s+)?([\p{L}\p{N}_-]+)\s*\[`)
 var notRules = map[string]bool{"catalog": true, "provenance": true, "type": true, "pred": true,
 	"stage": true, "stages": true, "layers": true, "namespace": true}
 
-// NewReads indexes the program's events and the source's rules.
+// readsIndex is what the reads look up: the source's lines and rule spans,
+// the program's events in the canonical order.
+type readsIndex struct {
+	lines []string
+	spans map[string]span
+	tbl   []tEv       // canonical (normative) order
+	byW   map[int]int // wire index -> tbl index
+}
+
+// NewReads keeps the shell and the source; the index waits for a read.
 func NewReads(sh *Shell, text string) *Reads {
-	r := &Reads{Sh: sh, Text: text, byW: map[int]int{}}
-	r.lines = splitLines(text)
-	r.spans = ruleSpans(r.lines)
-	w, sc := sh.P.Wire, sh.P.Sidecar
-	order := make([]int, len(w.Events))
-	for i := range order {
-		order[i] = i
-	}
-	sort.SliceStable(order, func(a, b int) bool { return sc.Events[order[a]].Canon < sc.Events[order[b]].Canon })
-	for k, i := range order {
-		e := w.Events[i]
-		post := ""
-		if e.Post >= 0 {
-			post = sc.Stages[e.Post]
+	return &Reads{Sh: sh, Text: text}
+}
+
+// Indexed tells whether a read has built the index (a test's question).
+func (r *Reads) Indexed() bool { return r.ix != nil }
+
+// idx is the index, built once at the first read that needs it.
+func (r *Reads) idx() *readsIndex {
+	r.ixOnce.Do(func() {
+		x := &readsIndex{byW: map[int]int{}}
+		x.lines = splitLines(r.Text)
+		x.spans = ruleSpans(x.lines)
+		w, sc := r.Sh.P.Wire, r.Sh.P.Sidecar
+		order := make([]int, len(w.Events))
+		for i := range order {
+			order[i] = i
 		}
-		r.tbl = append(r.tbl, tEv{e.Kind(), sc.Stages[e.Stage], post, sc.Events[i].Name,
-			countMap(e.Consume), countMap(e.Produce), countMap(e.Persist)})
-		r.byW[i] = k
-	}
-	return r
+		sort.SliceStable(order, func(a, b int) bool { return sc.Events[order[a]].Canon < sc.Events[order[b]].Canon })
+		x.tbl = make([]tEv, 0, len(order))
+		for k, i := range order {
+			e := w.Events[i]
+			post := ""
+			if e.Post >= 0 {
+				post = sc.Stages[e.Post]
+			}
+			x.tbl = append(x.tbl, tEv{e.Kind(), sc.Stages[e.Stage], post, sc.Events[i].Name,
+				countMap(e.Consume), countMap(e.Produce), countMap(e.Persist)})
+			x.byW[i] = k
+		}
+		r.ix = x
+	})
+	return r.ix
 }
 
 // splitLines is python's str.splitlines (the line breaks it knows).
@@ -131,11 +156,11 @@ var altSuffix = regexp.MustCompile(`-\d+$`)
 // src is py's _source_name over an event's base name.
 func (r *Reads) src(name string) string {
 	base, _, _ := strings.Cut(name, "[")
-	if _, ok := r.spans[base]; ok {
+	if _, ok := r.idx().spans[base]; ok {
 		return base
 	}
 	b := altSuffix.ReplaceAllString(base, "")
-	if _, ok := r.spans[b]; ok {
+	if _, ok := r.idx().spans[b]; ok {
 		return b
 	}
 	return base
@@ -153,7 +178,7 @@ func (r *Reads) candidates() ([]cand, error) {
 	}
 	out := make([]cand, len(cs))
 	for k, c := range cs {
-		out[k] = cand{r.byW[c.Index], c.Weight}
+		out[k] = cand{r.idx().byW[c.Index], c.Weight}
 	}
 	return out, nil
 }
@@ -353,9 +378,9 @@ func (r *Reads) Events() (string, error) {
 	}
 	var out []string
 	for k, c := range ws {
-		out = append(out, fmt.Sprintf("  %d. %s  w=%s  p=%s", k+1, r.tbl[c.t].Name, pyG(c.w), pyG(c.w/total)))
+		out = append(out, fmt.Sprintf("  %d. %s  w=%s  p=%s", k+1, r.idx().tbl[c.t].Name, pyG(c.w), pyG(c.w/total)))
 	}
-	if r.tbl[ws[0].t].Kind == "link" {
+	if r.idx().tbl[ws[0].t].Kind == "link" {
 		out = append(out, "  (quiescence links — firing switches stage)")
 	}
 	return strings.Join(out, "\n"), nil
@@ -396,7 +421,7 @@ func (r *Reads) relevance() (*relevance, CGraph, []cand, error) {
 	}
 	rel := &relevance{enabled: map[string]int{}, cone: map[string][]int{}, pruned: map[string][]int{}}
 	for _, c := range cs {
-		rel.enabled[r.src(r.tbl[c.t].Name)]++
+		rel.enabled[r.src(r.idx().tbl[c.t].Name)]++
 	}
 	g := r.causal()
 	stage := sh.Stage
@@ -431,7 +456,7 @@ func (r *Reads) relevance() (*relevance, CGraph, []cand, error) {
 		}
 	}
 	inStage := map[string]bool{}
-	for _, e := range r.tbl {
+	for _, e := range r.idx().tbl {
 		n := r.src(e.Name)
 		if e.Stage == sh.Stage && !inStage[n] {
 			inStage[n] = true
@@ -478,7 +503,7 @@ func (r *Reads) waitingOn(name string, cs []cand) string {
 	found := false
 	var bestKind string
 	var best []string
-	for _, e := range r.tbl {
+	for _, e := range r.idx().tbl {
 		if e.Stage != sh.Stage || r.src(e.Name) != name {
 			continue
 		}
@@ -511,11 +536,11 @@ func (r *Reads) waitingOn(name string, cs []cand) string {
 	}
 	maker := func(a string) (string, bool) {
 		for _, c := range cs {
-			if _, ok := r.tbl[c.t].Produce[a]; ok {
-				return r.src(r.tbl[c.t].Name) + "*", true
+			if _, ok := r.idx().tbl[c.t].Produce[a]; ok {
+				return r.src(r.idx().tbl[c.t].Name) + "*", true
 			}
 		}
-		for _, e := range r.tbl {
+		for _, e := range r.idx().tbl {
 			if _, ok := e.Produce[a]; ok && e.Stage == sh.Stage {
 				return r.src(e.Name), true
 			}
@@ -597,7 +622,7 @@ func (r *Reads) listMarks(name string, rel *relevance, cs []cand) (string, strin
 func (r *Reads) byLine(names []string) []string {
 	out := append([]string{}, names...)
 	line := func(n string) int {
-		if s, ok := r.spans[n]; ok {
+		if s, ok := r.idx().spans[n]; ok {
 			return s.first
 		}
 		return 1 << 30
@@ -608,7 +633,7 @@ func (r *Reads) byLine(names []string) []string {
 
 func (r *Reads) rulesLines(rel *relevance, cs []cand) []string {
 	var out []string
-	width := len(fmt.Sprint(len(r.lines)))
+	width := len(fmt.Sprint(len(r.idx().lines)))
 	if r.Sh.Stage == Done {
 		out = append(out, "rules  none can fire — the run is done ('reset' to start over)")
 	} else {
@@ -616,7 +641,7 @@ func (r *Reads) rulesLines(rel *relevance, cs []cand) []string {
 	}
 	for _, name := range r.byLine(rel.stage) {
 		mark, tail := r.listMarks(name, rel, cs)
-		sp, ok := r.spans[name]
+		sp, ok := r.idx().spans[name]
 		if !ok {
 			out = append(out, fmt.Sprintf("  %s %s  %s%s", mark, padL("?", width), name, tail))
 			continue
@@ -626,7 +651,7 @@ func (r *Reads) rulesLines(rel *relevance, cs []cand) []string {
 			if k == sp.head {
 				m, t = mark, tail
 			}
-			out = append(out, fmt.Sprintf("  %s %s  %s%s", m, padL(fmt.Sprint(k), width), r.lines[k-1], t))
+			out = append(out, fmt.Sprintf("  %s %s  %s%s", m, padL(fmt.Sprint(k), width), r.idx().lines[k-1], t))
 		}
 	}
 	if len(rel.elsewhere) > 0 {
@@ -660,7 +685,7 @@ func (r *Reads) Ctx(arg string) (string, error) {
 	}
 	kinds := map[string]bool{}
 	for _, c := range cs {
-		kinds[r.tbl[c.t].Kind] = true
+		kinds[r.idx().tbl[c.t].Kind] = true
 	}
 	status := "RUNNING"
 	switch {
@@ -790,11 +815,11 @@ func (r *Reads) Why(arg string) string {
 
 // ruleHead is py's _rule_head: (lineno, head text) of an event's rule.
 func (r *Reads) ruleHead(name string) (int, string, bool) {
-	sp, ok := r.spans[r.src(name)]
+	sp, ok := r.idx().spans[r.src(name)]
 	if !ok {
 		return 0, "", false
 	}
-	return sp.head, r.lines[sp.head-1], true
+	return sp.head, r.idx().lines[sp.head-1], true
 }
 
 // FindingsText is `findings [N]`.

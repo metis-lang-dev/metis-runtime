@@ -283,3 +283,37 @@ func TestATakeIsPys(t *testing.T) {
 		}
 	}
 }
+
+// TestStartBuildsNoReadsTable: a member's reads table (its events' count maps, its source's lines and rule spans) is
+// built at the first read that needs it, not at start (claudia's Pocket heap: 49 MB of 162 built for every member at
+// start, though a Nina may never be asked to explain). Control: the first explain builds it, and the answer is the
+// one an agent built before this change gives (the goldens above read through the same tables).
+func TestStartBuildsNoReadsTable(t *testing.T) {
+	a, err := NewAgent(testDomain(t, "plant"), 1, "replay")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.R.Indexed() {
+		t.Fatal("start built the reads table")
+	}
+	if st := a.R.State(); st == "" || a.R.Indexed() {
+		t.Fatalf("a read that needs no table built it (indexed %v)", a.R.Indexed())
+	}
+	line, head, ok := a.R.ruleHead(firstRule(a.R.Text))
+	if !a.R.Indexed() || !ok || line < 1 || head == "" {
+		t.Fatalf("the first explain did not build it (indexed %v): %d %q", a.R.Indexed(), line, head)
+	}
+	if l2, h2, _ := a.R.ruleHead(firstRule(a.R.Text)); l2 != line || h2 != head {
+		t.Fatal("a second read reads another table")
+	}
+}
+
+// firstRule is the first rule head's name in a source.
+func firstRule(text string) string {
+	for _, l := range splitLines(text) {
+		if m := ruleHead.FindStringSubmatch(l); m != nil && !notRules[m[1]] {
+			return m[1]
+		}
+	}
+	return ""
+}

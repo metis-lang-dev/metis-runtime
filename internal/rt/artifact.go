@@ -51,7 +51,9 @@ type Program struct {
 }
 
 // ReadSidecar parses an artifact directory's sidecar.json.
-func ReadSidecar(dir string) (Sidecar, error) {
+func ReadSidecar(dir string) (Sidecar, error) { return readSidecar(dir, interner{}) }
+
+func readSidecar(dir string, in interner) (Sidecar, error) {
 	var s Sidecar
 	b, err := os.ReadFile(filepath.Join(dir, "sidecar.json"))
 	if err != nil {
@@ -63,10 +65,13 @@ func ReadSidecar(dir string) (Sidecar, error) {
 	if s.Format != SidecarFormat {
 		return s, fmt.Errorf("%s/sidecar.json: format %q, want %q", dir, s.Format, SidecarFormat)
 	}
-	for i, e := range s.Events {
+	for i := range s.Events {
+		e := &s.Events[i]
 		if e.I != i {
 			return s, fmt.Errorf("%s/sidecar.json: events[%d] is i=%d", dir, i, e.I)
 		}
+		e.Name, e.Rule, e.Kind, e.Stage = in.of(e.Name), in.of(e.Rule), in.of(e.Kind), in.of(e.Stage)
+		e.Line, e.Target = in.of(e.Line), in.of(e.Target)
 	}
 	return s, nil
 }
@@ -84,12 +89,12 @@ func (s Sidecar) canon() []int {
 // may be the symlink to a versioned directory, swapped atomically on a
 // rebuild — resolved ONCE, so the wire and the sidecar come from one
 // version.
-func resolve(dir string) (string, Sidecar, error) {
+func resolve(dir string, in interner) (string, Sidecar, error) {
 	real, err := filepath.EvalSymlinks(dir)
 	if err != nil {
 		return "", Sidecar{}, err
 	}
-	s, err := ReadSidecar(real)
+	s, err := readSidecar(real, in)
 	return real, s, err
 }
 
@@ -97,11 +102,12 @@ func resolve(dir string) (string, Sidecar, error) {
 // handle serving its ground.wire in the sidecar's normative order, with
 // its stage names. Close the Program's Runtime when done.
 func Load(dir string) (*Program, error) {
-	real, s, err := resolve(dir)
+	in := interner{} // the sidecar's names and the wire's are one copy
+	real, s, err := resolve(dir, in)
 	if err != nil {
 		return nil, err
 	}
-	w, err := ReadWire(filepath.Join(real, "ground.wire"))
+	w, err := readWire(filepath.Join(real, "ground.wire"), in)
 	if err != nil {
 		return nil, err
 	}
@@ -128,11 +134,12 @@ func Load(dir string) (*Program, error) {
 // Reload swaps in the artifact `dir` now holds (a rebuild through the
 // emitter): the new program, or an error and the old one serving on.
 func (p *Program) Reload(dir string) error {
-	real, s, err := resolve(dir)
+	in := interner{}
+	real, s, err := resolve(dir, in)
 	if err != nil {
 		return err
 	}
-	w, err := ReadWire(filepath.Join(real, "ground.wire"))
+	w, err := readWire(filepath.Join(real, "ground.wire"), in)
 	if err != nil {
 		return err
 	}

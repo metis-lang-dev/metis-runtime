@@ -45,8 +45,25 @@ type Wire struct {
 	Steps              int
 }
 
+// interner keeps one copy of each name and atom a program reads. Without it
+// every event's name and atoms are substrings of its scanned line, so each
+// whole line stays alive (claudia's Pocket heap: 15.5 MB of wire lines); and
+// a sidecar repeats a rule's doc, kind and stage for each of its events.
+type interner map[string]string
+
+func (in interner) of(s string) string {
+	if c, ok := in[s]; ok {
+		return c
+	}
+	c := strings.Clone(s)
+	in[c] = c
+	return c
+}
+
 // ReadWire parses a ground.wire file.
-func ReadWire(path string) (*Wire, error) {
+func ReadWire(path string) (*Wire, error) { return readWire(path, interner{}) }
+
+func readWire(path string, in interner) (*Wire, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -70,13 +87,13 @@ func ReadWire(path string) (*Wire, error) {
 				return nil, bad(err)
 			}
 		case "E":
-			ev, err := parseE(rest)
+			ev, err := parseE(rest, in)
 			if err != nil {
 				return nil, bad(err)
 			}
 			w.Events = append(w.Events, ev)
 		case "I":
-			cs, err := pairs(strings.Fields(rest))
+			cs, err := pairs(strings.Fields(rest), in)
 			if err != nil {
 				return nil, bad(err)
 			}
@@ -90,7 +107,7 @@ func ReadWire(path string) (*Wire, error) {
 			if w.Ports == nil {
 				w.Ports = map[string][]string{}
 			}
-			w.Ports[kind] = append(w.Ports[kind], strings.TrimSpace(name))
+			w.Ports[kind] = append(w.Ports[kind], in.of(strings.TrimSpace(name)))
 		default:
 			return nil, bad(fmt.Errorf("unknown record %q", tag))
 		}
@@ -98,22 +115,22 @@ func ReadWire(path string) (*Wire, error) {
 	return w, sc.Err()
 }
 
-func pairs(f []string) ([]Count, error) {
+func pairs(f []string, in interner) ([]Count, error) {
 	if len(f)%2 != 0 {
 		return nil, fmt.Errorf("odd atom/count list %q", f)
 	}
-	var out []Count
+	out := make([]Count, 0, len(f)/2)
 	for i := 0; i < len(f); i += 2 {
 		n, err := strconv.Atoi(f[i+1])
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, Count{f[i], n})
+		out = append(out, Count{in.of(f[i]), n})
 	}
 	return out, nil
 }
 
-func parseE(rest string) (WireEvent, error) {
+func parseE(rest string, in interner) (WireEvent, error) {
 	secs := strings.Split(rest, " ; ")
 	head := strings.Fields(secs[0])
 	if len(head) != 4 {
@@ -130,7 +147,7 @@ func parseE(rest string) (WireEvent, error) {
 	if ev.Weight, err = strconv.ParseFloat(head[2], 64); err != nil {
 		return ev, err
 	}
-	ev.Name = head[3]
+	ev.Name = in.of(head[3])
 	for _, s := range secs[1:] {
 		f := strings.Fields(s)
 		if len(f) == 0 {
@@ -149,7 +166,7 @@ func parseE(rest string) (WireEvent, error) {
 		default:
 			return ev, fmt.Errorf("event section %q", f[0])
 		}
-		if *dst, err = pairs(f[1:]); err != nil {
+		if *dst, err = pairs(f[1:], in); err != nil {
 			return ev, err
 		}
 	}
