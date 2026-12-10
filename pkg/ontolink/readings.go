@@ -29,7 +29,8 @@ type Readings struct {
 // valueTypes are the only values there are, and what each may be. A report's values go into the link's frame, over
 // what is there, where the names are the link's own (for, what, and those a where reads), so the list is fixed: a
 // value named "for" or "what" would choose what her own idea is about (claudia's review).
-var valueTypes = map[string]func(any) (string, bool){"minutes": minutesOf, "item": itemOf}
+// step: the step now, in a few of its own words: what a wait's timer is called when it is set and when it rings.
+var valueTypes = map[string]func(any) (string, bool){"minutes": minutesOf, "item": itemOf, "step": stepOf}
 
 // MaxAnswer is the longest answer that is read, in bytes.
 const MaxAnswer = 4096
@@ -329,9 +330,14 @@ func minutesOf(v any) (string, bool) {
 // characters a person does not see, so a server could hide words for it in an item (tag characters, runs of selectors
 // or joiners: claudia's review). This makes that hard, not impossible. The two joiners stay, for words (Persian,
 // Hindi) and emoji need them, and so does one variation selector after what it changes.
-func itemOf(v any) (string, bool) {
+func itemOf(v any) (string, bool) { return lineOf(v, 80) }
+
+// stepOf: a step's few words, a line as an item's and at most 40 characters (her timer's name, said aloud).
+func stepOf(v any) (string, bool) { return lineOf(v, 40) }
+
+func lineOf(v any, most int) (string, bool) {
 	s, ok := v.(string)
-	if !ok || utf8.RuneCountInString(s) > 80 {
+	if !ok || utf8.RuneCountInString(s) > most {
 		return "", false
 	}
 	seen := false // something a person can see

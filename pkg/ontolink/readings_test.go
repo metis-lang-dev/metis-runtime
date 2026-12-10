@@ -14,7 +14,7 @@ readings:
   verbs:
     COOK: [[laid_out, supplies], [lacking_some]]
     NEXT: [["step_is(work)"], ["step_is(wait)"], ["step_is(last)"]]
-  values: [minutes, item]
+  values: [minutes, item, step]
 `
 
 // From its compiled rules, exactly COOK and NEXT read something; PAUSE, RESUME and STOP never wait for a server.
@@ -81,12 +81,13 @@ func TestReadingsThatDoNotFitAreRefused(t *testing.T) {
 		"its own refusal":          {cook, `COOK: [["refused(start)"]]`, "link's own"},
 		"advanced":                 {cook, "COOK: [[advanced]]", "link's own"},
 		"a report":                 {cook, "COOK: [[completed]]", "link's own"},
-		"a value named for":        {"values: [minutes, item]", "values: [minutes, item, for]", "'for' is no value"},
-		"a value named what":       {"values: [minutes, item]", "values: [minutes, item, what]", "'what' is no value"},
-		"a value named where":      {"values: [minutes, item]", "values: [minutes, item, mode]", "'mode' is no value"},
-		"a value twice":            {"values: [minutes, item]", "values: [minutes, item, item]", "item twice"},
-		"a report's value missing": {"values: [minutes, item]", "values: [minutes]", "takes 'item'"},
+		"a value named for":        {"values: [minutes, item, step]", "values: [minutes, item, step, for]", "'for' is no value"},
+		"a value named what":       {"values: [minutes, item, step]", "values: [minutes, item, step, what]", "'what' is no value"},
+		"a value named where":      {"values: [minutes, item, step]", "values: [minutes, item, step, mode]", "'mode' is no value"},
+		"a value twice":            {"values: [minutes, item, step]", "values: [minutes, item, step, item]", "item twice"},
+		"a report's value missing": {"values: [minutes, item, step]", "values: [minutes, step]", "takes 'item'"},
 		"a value no report takes":  {"frame: [item]", "frame: []", "no report takes the value 'item'"},
+		"the step no report takes": {"frame: [minutes, step]", "frame: [minutes]", "no report takes the value 'step'"},
 	} {
 		if err := load(c[0], c[1]); err == nil || !strings.Contains(err.Error(), c[2]) {
 			t.Errorf("%s: %v", what, err)
@@ -95,7 +96,7 @@ func TestReadingsThatDoNotFitAreRefused(t *testing.T) {
 }
 
 func TestAServersAnswerIsExactOrNone(t *testing.T) {
-	b := &Bridge{Readings: &Readings{Tool: "t", Values: []string{"minutes", "item"}, Verbs: map[string][][]string{
+	b := &Bridge{Readings: &Readings{Tool: "t", Values: []string{"minutes", "item", "step"}, Verbs: map[string][][]string{
 		"COOK": {{"laid_out", "supplies"}, {"lacking_some"}}, "NEXT": {{"step_is(wait)"}}}}}
 	long := func(n int) string { return strings.Repeat("ă", n) }
 	for _, c := range []struct {
@@ -111,6 +112,8 @@ func TestAServersAnswerIsExactOrNone(t *testing.T) {
 		{"COOK", `{"atoms": ["lacking_some"], "values": {"item": "` + long(80) + `"}}`, Frame{"item": long(80)}},
 		{"NEXT", `{"atoms": ["step_is(wait)"], "values": {"minutes": 1}}`, Frame{"minutes": "1"}},
 		{"NEXT", `{"atoms": ["step_is(wait)"], "values": {"minutes": 1440, "item": "x"}}`, Frame{"minutes": "1440", "item": "x"}},
+		{"NEXT", `{"atoms": ["step_is(wait)"], "values": {"minutes": 12, "step": "simmer the sauce"}}`, Frame{"minutes": "12", "step": "simmer the sauce"}},
+		{"NEXT", `{"atoms": ["step_is(wait)"], "values": {"step": "` + long(40) + `"}}`, Frame{"step": long(40)}},
 	} {
 		a, err := b.ReadAnswer(c.verb, []byte(c.raw))
 		if err != nil || len(a.Atoms) == 0 || len(a.Values) != len(c.values) {
@@ -141,6 +144,8 @@ func TestAServersAnswerIsExactOrNone(t *testing.T) {
 		value(`"item": "a\u061cb"`), value(`"item": "a\u200eb"`), value(`"item": "a\u200fb"`), value(`"item": "a\u202ab"`), value(`"item": "a\u202eb"`),
 		value(`"item": "a\u2066b"`), value(`"item": "a\u2069b"`), value(`"item": "a\ud800b"`), value(`"item": "a\ufffdb"`),
 		value("\"item\": \"a\xffb\""), `{"atoms": ["lacking_some"]}` + strings.Repeat(" ", MaxAnswer),
+		value(`"step": ""`), value(`"step": "` + long(41) + `"`), value(`"step": "a\nb"`), value(`"step": "a\u202eb"`), value(`"step": 3`),
+		value(`"Step": "x"`),
 	}
 	for _, raw := range bad {
 		if a, err := b.ReadAnswer("COOK", []byte(raw)); err == nil || a.Atoms != nil || a.Values != nil {
@@ -177,7 +182,7 @@ func TestAReportDoesNotSayWhichProcedureItIsAbout(t *testing.T) {
 }
 
 func TestEveryValueHasItsType(t *testing.T) {
-	if got := sorted(valueTypes); !slices.Equal(got, []string{"item", "minutes"}) {
+	if got := sorted(valueTypes); !slices.Equal(got, []string{"item", "minutes", "step"}) {
 		t.Errorf("the values there are: %v (a new one is agreed first: its name goes into the link's frame)", got)
 	}
 }

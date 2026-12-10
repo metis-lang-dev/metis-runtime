@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -641,8 +642,13 @@ func kitchenPackage(t *testing.T) Package {
 	bridge := filepath.Join(k.Dir, "bridge.yaml")
 	if b, err := os.ReadFile(bridge); err != nil {
 		t.Fatal(err)
-	} else if !strings.Contains(string(b), "\nreadings:") { // a checkout from before the kitchen declared them
-		if err := os.WriteFile(bridge, append(b, kitchenReadings...), 0o644); err != nil {
+	} else { // the test's own readings, whatever the checkout declares (none before 94b63e9; step from 119101b)
+		s := string(b)
+		if i := strings.Index(s, "\nreadings:"); i >= 0 {
+			s = s[:i+1]
+		}
+		s = regexp.MustCompile(`(wait_begun:.*frame: )\[minutes\]`).ReplaceAllString(s, "${1}[minutes, step]")
+		if err := os.WriteFile(bridge, []byte(s+kitchenReadings), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
