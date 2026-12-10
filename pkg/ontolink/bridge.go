@@ -166,6 +166,7 @@ type Bridge struct {
 	Noted    map[string][]string `yaml:"noted"`
 	Kind     string              `yaml:"kind"` // reads | replays, for one that offers nothing
 	Readings *Readings           `yaml:"readings"`
+	Told     *Told               `yaml:"told"` // its host's tool told what the rules did with each act
 
 	Verbs map[string]bool `yaml:"-"` // the domain's own verbs (its intent.yaml)
 }
@@ -253,6 +254,9 @@ func (b *Bridge) check(t *Tables, speaks string, verbs, slots map[string]bool) [
 		}
 	}
 	why = append(why, b.checkReadings()...)
+	if b.Told != nil && !toolRe.MatchString(b.Told.Tool) {
+		why = append(why, fmt.Sprintf("told: '%s' is no tool's name", b.Told.Tool))
+	}
 	pair := func(what string, dk []string) {
 		if len(dk) != 0 && (len(dk) != 2 || !t.Applying[[2]string{dk[0], dk[1]}]) {
 			why = append(why, fmt.Sprintf("%s: %v is not a deed that applies to one of her classes", what, dk))

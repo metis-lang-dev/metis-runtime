@@ -122,6 +122,17 @@ type Plugin struct {
 	M        *portlink.Member
 	Readings func(verb string, f Frame) []string // its host's readings for a call (its own semantic world's part)
 	Report   func(report string) Frame           // its host's payload for a report (how long a wait is)
+	// Told: what its rules did with each act, told to its host after it (the person's, and her own alike): the host
+	// keeps its own state (a recipe's step) only by what was decided, never by what it was asked. Inside the lock.
+	Told func(verb string, a Act)
+}
+
+// Act is what a plugin's rules did with one of its commands: done or refused, whether its host is to go on
+// (advanced: the next step), and the reports it made.
+type Act struct {
+	Cmd                     string
+	Done, Refused, Advanced bool
+	Reports                 []string
 }
 
 // Proposal is one of her own ideas that somebody else must carry out: the host runs it and answers with Done.
@@ -849,6 +860,10 @@ func (l *Link) run(p *Plugin, cmd, verb string, f Frame, cause string) (o Outcom
 		o = Outcome{Status: "confirmed"}
 	}
 	l.log(name, "link", o.Status, verb)
+	if p.Told != nil {
+		p.Told(verb, Act{Cmd: cmd, Done: st["done("+cmd+")"] > 0, Refused: st["refused("+cmd+")"] > 0,
+			Advanced: st["advanced"] > 0, Reports: append([]string{}, reports...)})
+	}
 	id := l.current[name]
 	for _, r := range reports {
 		m := p.Bridge.Reports[r]

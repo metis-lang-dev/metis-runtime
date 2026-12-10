@@ -2,6 +2,7 @@ package ontolink
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -991,6 +992,75 @@ func TestAPluginTakenAwayLeavesNothingGoing(t *testing.T) {
 				t.Errorf("CONTROL: her own %s was taken away: %v", name, err)
 			}
 			break
+		}
+	}
+}
+
+// Its host is told what the rules did with each act, never only what it was asked: a NEXT while it is set aside is
+// refused and moves nothing; the wait reported does not advance (sims 04, 05); a stop is told with its failure. Her own
+// acts go through the same run. CONTROL: a told: tool that is no tool's name is refused.
+func TestTheHostIsToldWhatTheRulesDid(t *testing.T) {
+	r, _, _ := gateRig(t)
+	delete(r.Plugins, "kitchen")
+	p, err := Load(r.T, kitchenPackage(t), "nina_ontology 2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.M.Close()
+	step := "step_is(work)"
+	p.Readings = func(verb string, _ Frame) []string {
+		if verb == "COOK" {
+			return []string{"laid_out", "supplies"}
+		}
+		return []string{step}
+	}
+	p.Report = func(string) Frame { return Frame{"minutes": "5"} }
+	var told []string
+	p.Told = func(verb string, a Act) {
+		told = append(told, fmt.Sprintf("%s %s done=%v refused=%v advanced=%v %v", verb, a.Cmd, a.Done, a.Refused, a.Advanced, a.Reports))
+	}
+	if err := r.Add("kitchen", p); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ verb, step, want string }{
+		{"COOK", "", "COOK start done=true refused=false advanced=true []"},
+		{"PAUSE", "", "PAUSE pause done=true refused=false advanced=false []"},
+		{"NEXT", "step_is(work)", "NEXT next done=false refused=true advanced=false []"},
+		{"RESUME", "", "RESUME resume done=true refused=false advanced=false []"},
+		{"NEXT", "step_is(work)", "NEXT next done=true refused=false advanced=true []"},
+		{"NEXT", "step_is(wait)", "NEXT next done=true refused=false advanced=false [wait_begun]"},
+		{"NEXT", "step_is(work)", "NEXT next done=false refused=true advanced=false []"},
+		{"STOP", "", "STOP stop done=true refused=false advanced=false [failed]"},
+	} {
+		if c.step != "" {
+			step = c.step
+		}
+		told = nil
+		if _, err := r.Person("owner", "kitchen", c.verb, Frame{"recipe": "soup"}); err != nil {
+			t.Fatal(err)
+		}
+		if len(told) != 1 || told[0] != c.want {
+			t.Errorf("%s: told %q, want %q", c.verb, told, c.want)
+		}
+	}
+	b, err := os.ReadFile(filepath.Join(kitchenPackage(t).Dir, "bridge.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for tool, ok := range map[string]bool{"kitchen_told": true, "a/b": false} {
+		dir := t.TempDir()
+		os.WriteFile(filepath.Join(dir, "bridge.yaml"), append(b, "told: {tool: "+tool+"}\n"...), 0o644)
+		k, _ := os.ReadFile(filepath.Join(kitchenPackage(t).Dir, "intent.yaml"))
+		os.WriteFile(filepath.Join(dir, "intent.yaml"), k, 0o644)
+		got, why, err := ReadBridge(r.T, dir, "nina_ontology 2")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ok && (len(why) != 0 || got.Told == nil || got.Told.Tool != tool) {
+			t.Errorf("told %s: %v %+v", tool, why, got.Told)
+		}
+		if !ok && !strings.Contains(strings.Join(why, " "), "told: 'a/b' is no tool's name") {
+			t.Errorf("CONTROL: told %s: %v", tool, why)
 		}
 	}
 }

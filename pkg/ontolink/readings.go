@@ -26,6 +26,12 @@ type Readings struct {
 	Values []string              `yaml:"values"` // what a report's frame: may take from the same answer
 }
 
+// Told is the tool of the plugin's own MCP server that is told, after each act, what its rules did (Link's Act): its
+// state follows what was decided (a step moves on only when the rules advanced it), never what it was asked.
+type Told struct {
+	Tool string `yaml:"tool"`
+}
+
 // valueTypes are the only values there are, and what each may be. A report's values go into the link's frame, over
 // what is there, where the names are the link's own (for, what, and those a where reads), so the list is fixed: a
 // value named "for" or "what" would choose what her own idea is about (claudia's review).
