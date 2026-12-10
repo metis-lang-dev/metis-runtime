@@ -42,3 +42,4 @@ right:
   - {from: level, to: level, set: {level: fair}}
   - {from: short, to: have}
 stated: [level, on, short]
+read: {level: level}

@@ -2,6 +2,8 @@ package plan
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -42,7 +44,12 @@ type Words struct {
 	// Stated: the kinds an asker may say are so now (Question.Now, Situation). Others are outcomes (a thing done, a
 	// supply there): only the host's world holds them, or a plan could be answered "already so" by what was merely
 	// said (the live gate of 2026-12-09: a model's invented situation held the goal). Empty: every kind.
-	Stated   []string            `yaml:"stated"`
+	Stated []string `yaml:"stated"`
+	// Read: the kinds the host reads where it can, each with the slot that is the reading's value (quality: level).
+	// Where the host's world holds a reading, it stands and a different one said is left out; where it holds none,
+	// what is said is taken on the asker's word, and the answer says so (the live runs of 2026-12-10: a model said
+	// "humidity high outside" with no reading and nobody having said it, and the plan was made from it).
+	Read     map[string]string   `yaml:"read"`
 	Prefer   []string            `yaml:"prefer"`   // a phrase without a kind's own words: the first kind here it fits
 	Other    map[string][]string `yaml:"words"`    // a slot's value -> other words for it ("washing": laundry)
 	Defaults map[string]string   `yaml:"defaults"` // a slot left out
@@ -375,15 +382,58 @@ func (pl *Planner) Ask(world []string, q Question) (Result, error) {
 			r.World = append(r.World, a)
 		}
 	}
+	var supposed []string
+	w := pl.words()
+	say := func(f Fact) string {
+		if w != nil && w.Say[f["kind"]] != "" {
+			return phrase(w.Say[f["kind"]], f)
+		}
+		return f["kind"]
+	}
+situation:
 	for _, f := range q.Situation {
 		a, err := pl.atom(f, false)
 		if err != nil {
 			return Result{}, fmt.Errorf("the situation: %w", err)
 		}
-		if !seen[a] {
-			seen[a] = true
-			r.World = append(r.World, a)
+		if seen[a] {
+			continue
 		}
+		if w != nil && w.Read[f["kind"]] != "" {
+			// what the asker wants changed is theirs to say (it is too loud for them, whatever is read): it stands
+			// in the reading's place. Any other fact is a circumstance: a reading the host holds stands against it.
+			slot := w.Read[f["kind"]]
+			wanted := f["kind"] == q.Goal["kind"]
+			for k, v := range f {
+				wanted = wanted && (k == slot || q.Goal[k] == v)
+			}
+			for _, x := range pl.Vocabulary().Facts[f["kind"]][slot] {
+				g := maps.Clone(f)
+				g[slot] = x
+				b, err := pl.atom(g, false)
+				if err != nil || x == f[slot] || !seen[b] {
+					continue
+				}
+				if !wanted {
+					notes = append(notes, fmt.Sprintf("%q is not so and is left out: the home reads %s", say(f), say(g)))
+					continue situation
+				}
+				notes = append(notes, fmt.Sprintf("the home reads %s; planned from %q, as the one who wants it changed says", say(g), say(f)))
+				seen[b] = false
+				r.World = slices.DeleteFunc(r.World, func(a string) bool { return a == b })
+				seen[a] = true
+				r.World = append(r.World, a)
+				continue situation
+			}
+			if wanted { // the complaint itself, with no reading against it: the asker's own
+				seen[a] = true
+				r.World = append(r.World, a)
+				continue
+			}
+		}
+		seen[a] = true
+		r.World = append(r.World, a)
+		supposed = append(supposed, say(f))
 	}
 	deeds := map[string]Option{}
 	for _, o := range pl.Universe() {
@@ -417,6 +467,6 @@ func (pl *Planner) Ask(world []string, q Question) (Result, error) {
 		return Result{}, err
 	}
 	res, err := pl.Plan(r)
-	res.World, res.Notes = r.World, notes
+	res.World, res.Notes, res.Supposed = r.World, notes, supposed
 	return res, err
 }

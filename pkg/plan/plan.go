@@ -110,6 +110,7 @@ type Result struct {
 	NoDecl     bool
 	World      []string // the atoms planned from (Ask)
 	Notes      []string // what was said and left out (Ask)
+	Supposed   []string // what was said to be so and the host's world does not hold: taken on the asker's word (Ask)
 }
 
 // Reachable says whether a plan was found.
@@ -1070,6 +1071,11 @@ func (r Result) Brief() string {
 	var out []string
 	for _, n := range r.Notes {
 		out = append(out, "note: "+n)
+	}
+	if len(r.Supposed) > 0 {
+		out = append(out, "Taken on your word, with nothing in the home that says it: "+strings.Join(r.Supposed, "; ")+
+			". That holds only if the person said it or your home's lines did; if it is your guess, this answer is "+
+			"worth nothing: ask the person, or plan again without it. Telling the way, say what it rests on.")
 	}
 	switch {
 	case r.Already:

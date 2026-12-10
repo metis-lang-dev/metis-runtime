@@ -1,6 +1,7 @@
 package plan
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -178,5 +179,34 @@ func TestAskInPlainFields(t *testing.T) {
 	v := pl.Vocabulary()
 	if strings.Join(v.Deeds, ",") != "add entry,begin cooking,end cooking,end entry,end food,end music,end washing" || strings.Join(v.Facts["short"]["thing"], ",") != "food" {
 		t.Errorf("vocabulary: %+v", v)
+	}
+}
+
+// What is said to be so and what the home reads (the live runs of 2026-12-10: a model said a level nobody had said
+// and nothing read, and a plan was made from it). A circumstance said against a reading is left out, and that is said;
+// one said with no reading is taken on the asker's word, and the answer says so. What the asker wants changed is
+// theirs to say: it stands in the reading's place. CONTROL: a reading said as it is read is neither.
+func TestAReadingStandsAgainstWhatIsSaid(t *testing.T) {
+	pl := open(t)
+	r, err := pl.Ask([]string{"level(noise,fair)"}, Question{Want: "cooking done", Now: []string{"noise high", "food short"}, As: "owner"})
+	if err != nil || len(r.Plans) != 1 || slices.Contains(r.World, "level(noise,high)") ||
+		!strings.Contains(r.Brief(), `"noise high" is not so and is left out: the home reads noise fair`) {
+		t.Errorf("a circumstance against a reading: %v %v\n%s", err, r.World, r.Brief())
+	}
+	if len(r.Supposed) != 1 || r.Supposed[0] != "food short" || !strings.Contains(r.Brief(), "Taken on your word, with nothing in the home that says it: food short.") {
+		t.Errorf("on the asker's word: %v\n%s", r.Supposed, r.Brief())
+	}
+	r, err = pl.Ask(nil, Question{Want: "cooking done", Now: []string{"noise high"}, As: "owner"})
+	if err != nil || len(r.Supposed) != 1 || r.Supposed[0] != "noise high" {
+		t.Errorf("a circumstance with no reading: %v %v", err, r.Supposed)
+	}
+	r, err = pl.Ask([]string{"on(music)", "level(noise,fair)"}, Question{Want: "noise fair", Now: []string{"noise high"}, As: "owner"})
+	if err != nil || r.Already || len(r.Plans) != 1 || deeds(r.Plans[0]) != "end music" || slices.Contains(r.World, "level(noise,fair)") ||
+		len(r.Supposed) != 0 || !strings.Contains(r.Brief(), `the home reads noise fair; planned from "noise high"`) {
+		t.Errorf("what the asker wants changed: %v %v %v\n%s", err, r.World, r.Supposed, r.Brief())
+	}
+	r, err = pl.Ask([]string{"on(music)", "level(noise,high)", "short(food)"}, Question{Want: "noise fair", Now: []string{"noise high", "music on", "food short"}, As: "owner"})
+	if err != nil || len(r.Plans) != 1 || len(r.Supposed) != 0 || len(r.Notes) != 0 {
+		t.Errorf("CONTROL: said as the home holds it: %v %v %v", err, r.Supposed, r.Notes)
 	}
 }
