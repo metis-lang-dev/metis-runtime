@@ -31,6 +31,8 @@ const (
 	Cap = 7
 	// Bound: the states one search may visit.
 	Bound = 20000
+	// Slack: how many steps longer than the shortest way another way may be and still be sought.
+	Slack = 2
 )
 
 // Option is a deed on a class.
@@ -454,6 +456,12 @@ func (pl *Planner) search(start state, goal string, within int, whole bool) (fou
 	parent, states = map[string]link{sk: {}}, map[string]state{sk: start}
 	frontier := []string{sk}
 	for depth := 0; len(frontier) > 0 && depth < within; depth++ {
+		// A way found: other ways are sought no more than Slack steps longer than the shortest. Without this the
+		// search went on to its bound after the first way (20000 states, 6 to 8 s for a one-step plan in a house's
+		// sandbox; the live gate, 2026-12-10), looking for ways nobody would be offered.
+		if len(found) > 0 && within > depth+Slack {
+			within = depth + Slack
+		}
 		var next []string
 		for _, k := range frontier {
 			st := states[k]
@@ -519,8 +527,8 @@ func (pl *Planner) search(start state, goal string, within int, whole bool) (fou
 			}
 		}
 		frontier = next
-		if len(frontier) == 0 {
-			exhausted = true
+		if len(frontier) == 0 || len(found) > 0 && depth+1 >= within {
+			exhausted = true // nothing more to visit, or nothing more worth visiting: not cut short by the bound
 		}
 	}
 	return
