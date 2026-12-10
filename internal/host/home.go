@@ -50,18 +50,17 @@ const (
 )
 
 // HomePackages are the home world's packages, in the reference's order.
-var HomePackages = []string{"lights", "air", "media", "scenes", "comfort"}
+var HomePackages = []string{"lights", "air", "scenes", "comfort"}
 
 var homeOutcomes = map[string][]string{
 	"lights":  {"done", "refused", "switched", "kept", "missed", "auto_off", "suggest_light"},
 	"air":     {"done", "refused", "switched", "kept", "missed", "advise_winter", "noted"},
-	"media":   {"done", "refused", "switched", "kept", "missed", "sent"},
-	"scenes":  {"done", "refused", "scene_lights", "scene_air", "scene_media", "suggest", "welcomed"},
+	"scenes":  {"done", "refused", "scene_lights", "scene_air", "suggest", "welcomed"},
 	"comfort": {"advise_air", "advise_heater", "advise_open", "noted", "said", "refused"},
 }
 
 var homeEvents = map[string][]string{
-	"lights": {"entered"}, "air": {"chilled"}, "media": {},
+	"lights": {"entered"}, "air": {"chilled"},
 	"scenes": {"left_home", "came_home", "dawn"}, "comfort": {"got_cold", "got_warm", "got_humid"},
 }
 
@@ -71,19 +70,18 @@ var homeSweeps = map[string][]struct {
 	pkg string
 	sweep
 }{
-	"night": {{"lights", sweep{"sweep_off", "lights"}}, {"air", sweep{"sweep_air_night", "units"}}, {"media", sweep{"sweep_tv_off", "tvs"}}},
-	"away":  {{"lights", sweep{"sweep_off", "lights"}}, {"air", sweep{"sweep_air_off", "units"}}, {"media", sweep{"sweep_tv_off", "tvs"}}},
+	"night": {{"lights", sweep{"sweep_off", "lights"}}, {"air", sweep{"sweep_air_night", "units"}}},
+	"away":  {{"lights", sweep{"sweep_off", "lights"}}, {"air", sweep{"sweep_air_off", "units"}}},
 	"home":  {},
 }
 
-// (the topology, light_in, unit_in, tv_in, has_unit and no_unit, is read as any reading: the map's, every beat)
+// (the topology, light_in, unit_in, has_unit and no_unit, is read as any reading: the map's, every beat)
 var homeReads = map[string][]string{
 	"lights": {"light_in", "light_lit", "light_dark", "light_ok", "light_missing", "room_lit", "room_unlit",
 		"occupied", "empty", "vacant", "unsensed", "day", "night", "presence", "home_mode"},
 	"air": {"unit_in", "running", "stopped", "normal_mode", "night_mode", "boost_mode", "heater_on", "heater_off",
 		"winter_on", "winter_off", "unit_ok", "unit_missing", "cold_out", "mild_out", "out_unknown",
 		"power", "outside", "home_mode"},
-	"media":  {"tv_in", "tv_on", "tv_off", "tv_ok", "tv_missing", "ir_ready", "ir_absent", "home_mode"},
 	"scenes": {"someone_home", "nobody_home", "home_unsensed", "day", "night"},
 	"comfort": {"unit_in", "has_unit", "no_unit", "running", "stopped", "heater_on", "heater_off", "cold_room", "comfy_room", "warm_room",
 		"untracked", "humid_room", "fresh_room", "humidity_unknown", "chill", "heat", "damp", "power"},
@@ -92,7 +90,6 @@ var homeReads = map[string][]string{
 var homeOwned = map[string][]string{ // a unit's power is the world's: its level (power), not owned
 	"lights": {"light_lit", "light_dark", "room_lit", "room_unlit"},
 	"air":    {"normal_mode", "night_mode", "boost_mode", "heater_on", "heater_off", "winter_on", "winter_off"},
-	"media":  {"tv_on", "tv_off"},
 }
 
 type homeAct struct {
@@ -111,8 +108,6 @@ var homeActs = map[string]homeAct{
 	"normal_from_night": {"unit", "preset", "normal"}, "normal_from_boost": {"unit", "preset", "normal"},
 	"heater_up": {"unit", "heater", true}, "heater_down": {"unit", "heater", false},
 	"winter_up": {"unit", "winter", true}, "winter_down": {"unit", "winter", false},
-	"tv_up": {"tv", "on", nil}, "tv_down": {"tv", "off", nil}, "sweep_tv": {"tv", "off", nil},
-	"tv_louder": {"tv", "louder", nil}, "tv_quieter": {"tv", "quieter", nil},
 }
 
 // HomeTables are the module-level PAIRS, WORDS, key() and STANDING of the
@@ -120,19 +115,16 @@ var homeActs = map[string]homeAct{
 func HomeTables(pkg string) *Tables {
 	return &Tables{
 		Outcomes: append([]string(nil), homeOutcomes[pkg]...),
-		Pairs: [][2]string{{"light_ok", "light_missing"}, {"unit_ok", "unit_missing"}, {"tv_ok", "tv_missing"},
-			{"running", "stopped"}, {"ir_ready", "ir_absent"}},
+		Pairs: [][2]string{{"light_ok", "light_missing"}, {"unit_ok", "unit_missing"},
+			{"running", "stopped"}},
 		Words: map[string]string{
 			"light_missing": "check that {P} has power and is in Home Assistant",
 			"unit_missing":  "check that {P} has power and is on the Wi-Fi",
-			"tv_missing":    "check that {P} is on the network and paired with Home Assistant",
 			"stopped":       "start {P} first",
-			"ir_absent":     "plug the infrared remote into the NUC",
 		},
-		Keys: map[string]string{"light_missing": "{P}", "unit_missing": "{P}", "tv_missing": "{P}",
-			"stopped": "{P}", "ir_absent": "remote"},
+		Keys: map[string]string{"light_missing": "{P}", "unit_missing": "{P}", "stopped": "{P}"},
 		// + the unnamed handles (the map's "unnamed": la, ua): a device named without its room
-		Standing: []string{"lx", "ux", "tx", "irx", "rx", "la", "ua"},
+		Standing: []string{"lx", "ux", "rx", "la", "ua"},
 	}
 }
 
