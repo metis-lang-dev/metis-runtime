@@ -1114,7 +1114,7 @@ func (r Result) Brief() string {
 			}
 			out = append(out, "  lacking: "+l)
 		}
-		out = append(out, "Say what is so now more fully and ask again, or answer the person without a plan; do not ask them for other words.")
+		out = append(out, "If the person or your home's lines told you more of what is so now, ask again with it; never with a guess. Else answer the person without a plan, or ask them what you would need to know; do not ask them for other words.")
 	}
 	return strings.Join(out, "\n")
 }
