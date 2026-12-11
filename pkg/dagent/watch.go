@@ -60,7 +60,7 @@ type Watch struct {
 	Operator    int // beats until an escalation is resumed; < 0: none
 	Scope       string
 	NoticeAfter int
-	Body        string // the bundle's canonical body (ProgramKey)
+	Body        rt.BodyHash // the bundle's canonical body as program_key's prefix (ProgramKey)
 	Cards       []SideCard
 
 	Tasks   int
@@ -88,7 +88,7 @@ type Watch struct {
 // "order", the repeat notice after 2 orders, no operator, no beat limit).
 func NewWatch(sh *Shell, body string, cards []SideCard) (*Watch, error) {
 	w := &Watch{Sh: sh, Path: sh.Path, Beats: -1, RareRatio: 0.05, Operator: -1, Scope: "order",
-		NoticeAfter: 2, Body: body, Cards: cards, Open: -1, ownAt: -1,
+		NoticeAfter: 2, Body: rt.NewBodyHash(body), Cards: cards, Open: -1, ownAt: -1,
 		said: map[string]int{}, streak: map[cardMove][2]int{}, resetSigs: map[sig][2]int{},
 		explained: map[sig]cardMove{}}
 	return w, w.checkpoint()
@@ -447,7 +447,7 @@ func (w *Watch) record(reading map[string]int) (*Record, error) {
 		obs[a] = n
 	}
 	rec := &Record{Format: "metis-surprise", Version: 1,
-		ProgramKey: rt.ProgramKey(w.Body, w.cp.stage, w.cp.counts),
+		ProgramKey: w.Body.Key(w.cp.stage, w.cp.counts),
 		Steps:      steps, Init: w.cp.counts, Observed: obs, Likelihood: like, Kind: kind,
 		Meta: Meta{Path: w.Path, Beat: w.Beat, Fired: len(sh.Fired), Stage: w.cp.stage,
 			Since: append([]string{}, sh.Fired[w.cp.fired:]...), Host: hostSpec}}

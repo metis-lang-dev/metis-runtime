@@ -10,8 +10,11 @@ package rt
 import (
 	"bufio"
 	"crypto/sha256"
+	"encoding"
 	"encoding/hex"
 	"fmt"
+	"hash"
+	"io"
 	"os"
 	"sort"
 	"strconv"
@@ -70,6 +73,7 @@ func readWire(path string, in interner) (*Wire, error) {
 	}
 	defer f.Close()
 	w := &Wire{}
+	arena := &countArena{}
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 1<<20), 1<<26)
 	n := 0
@@ -87,13 +91,13 @@ func readWire(path string, in interner) (*Wire, error) {
 				return nil, bad(err)
 			}
 		case "E":
-			ev, err := parseE(rest, in)
+			ev, err := parseE(rest, in, arena)
 			if err != nil {
 				return nil, bad(err)
 			}
 			w.Events = append(w.Events, ev)
 		case "I":
-			cs, err := pairs(strings.Fields(rest), in)
+			cs, err := pairs(strings.Fields(rest), in, nil)
 			if err != nil {
 				return nil, bad(err)
 			}
@@ -112,14 +116,40 @@ func readWire(path string, in interner) (*Wire, error) {
 			return nil, bad(fmt.Errorf("unknown record %q", tag))
 		}
 	}
-	return w, sc.Err()
+	if err := sc.Err(); err != nil {
+		return nil, err
+	}
+	// exactly as many events as read: append's growth leaves up to a quarter more (8 MB in the home's director)
+	w.Events = append(make([]WireEvent, 0, len(w.Events)), w.Events...)
+	return w, nil
 }
 
-func pairs(f []string, in interner) ([]Count, error) {
+// countChunk is how many counts one shared backing array holds: an event's
+// consume, produce and persist lists are carved from it (three-index slices:
+// an append to one copies it out, never into its neighbour), so 170 000
+// events are a few hundred allocations, not half a million rounded up to
+// their size classes.
+const countChunk = 4096
+
+type countArena struct{ buf []Count } // one wire's: never shared between readers
+
+func (a *countArena) carve(n int) []Count {
+	if a == nil || n > countChunk/4 {
+		return make([]Count, 0, n)
+	}
+	if cap(a.buf)-len(a.buf) < n {
+		a.buf = make([]Count, 0, countChunk)
+	}
+	l := len(a.buf)
+	a.buf = a.buf[:l+n]
+	return a.buf[l : l : l+n]
+}
+
+func pairs(f []string, in interner, a *countArena) ([]Count, error) {
 	if len(f)%2 != 0 {
 		return nil, fmt.Errorf("odd atom/count list %q", f)
 	}
-	out := make([]Count, 0, len(f)/2)
+	out := a.carve(len(f) / 2)
 	for i := 0; i < len(f); i += 2 {
 		n, err := strconv.Atoi(f[i+1])
 		if err != nil {
@@ -130,7 +160,7 @@ func pairs(f []string, in interner) ([]Count, error) {
 	return out, nil
 }
 
-func parseE(rest string, in interner) (WireEvent, error) {
+func parseE(rest string, in interner, a *countArena) (WireEvent, error) {
 	secs := strings.Split(rest, " ; ")
 	head := strings.Fields(secs[0])
 	if len(head) != 4 {
@@ -166,7 +196,7 @@ func parseE(rest string, in interner) (WireEvent, error) {
 		default:
 			return ev, fmt.Errorf("event section %q", f[0])
 		}
-		if *dst, err = pairs(f[1:], in); err != nil {
+		if *dst, err = pairs(f[1:], in, a); err != nil {
 			return ev, err
 		}
 	}
@@ -220,9 +250,42 @@ func (w *Wire) CanonicalBody(stages []string) (string, error) {
 // stage): the canonical body, then the init-stage and the init lines
 // (count > 0), content-sorted bytewise.
 func ProgramKey(body, stage string, counts map[string]int) string {
-	var b strings.Builder
-	b.WriteString(body)
-	fmt.Fprintf(&b, "init-stage %s\n", stage)
+	return NewBodyHash(body).Key(stage, counts)
+}
+
+// BodyHash is a canonical body as program_key's prefix: the SHA-256 state
+// after the body, about a hundred bytes where the body is tens of MB in a
+// large composition (the home's director: 28 MB, kept for every surprise
+// record's key, then copied twice by each).
+type BodyHash struct{ state []byte }
+
+// NewBodyHash hashes body once.
+func NewBodyHash(body string) BodyHash {
+	h := sha256.New()
+	io.WriteString(h, body)
+	st, err := h.(encoding.BinaryMarshaler).MarshalBinary()
+	if err != nil {
+		panic(err) // crypto/sha256's digest always marshals
+	}
+	return BodyHash{st}
+}
+
+// Key is ProgramKey(body, stage, counts) for the body b was made from.
+func (b BodyHash) Key(stage string, counts map[string]int) string {
+	h := sha256.New()
+	if b.state != nil {
+		if err := h.(encoding.BinaryUnmarshaler).UnmarshalBinary(b.state); err != nil {
+			panic(err)
+		}
+	}
+	keyTail(h, stage, counts)
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// keyTail writes program_key's lines after the body: the init stage, then
+// the init lines (count > 0) sorted bytewise.
+func keyTail(h hash.Hash, stage string, counts map[string]int) {
+	fmt.Fprintf(h, "init-stage %s\n", stage)
 	var lines []string
 	for a, n := range counts {
 		if n > 0 {
@@ -231,10 +294,19 @@ func ProgramKey(body, stage string, counts map[string]int) string {
 	}
 	sort.Strings(lines)
 	for _, l := range lines {
-		b.WriteString(l + "\n")
+		io.WriteString(h, l)
+		io.WriteString(h, "\n")
 	}
-	h := sha256.Sum256([]byte(b.String()))
-	return hex.EncodeToString(h[:])
+}
+
+// BodyHash is the wire's canonical body as program_key's prefix
+// (CanonicalBody, hashed and dropped).
+func (w *Wire) BodyHash(stages []string) (BodyHash, error) {
+	body, err := w.CanonicalBody(stages)
+	if err != nil {
+		return BodyHash{}, err
+	}
+	return NewBodyHash(body), nil
 }
 
 // Key is the program's key at its #init: the bundle key, when the wire
