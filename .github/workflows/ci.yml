@@ -5,7 +5,7 @@ on:
   pull_request:
 
 env:
-  METIS_LANG_COMMIT: dda72a8b5c3fc97caae5bf038fd59b06ad09f375   # the runtime internal/rt binds (metis-agent's pin at the split)
+  METIS_LANG_COMMIT: 588dbbcd3b80581a98064118313dd46681ada49d   # metis-lang v0.3.0 (metis-release-030)
 
 jobs:
   go:
