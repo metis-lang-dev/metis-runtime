@@ -153,7 +153,7 @@ func (s *Service) bindChoices(c *dagent.Composition, domains *dagent.Domains) er
 		matched := map[string]map[string]bool{}
 		var mask []int
 		needsPerson := false
-		for i, event := range p.Wire.Events {
+		for i, event := range p.Defs() {
 			for _, atom := range event.Consume {
 				if chosenAtom.MatchString(atom.Atom) {
 					m.readings[atom.Atom] = true

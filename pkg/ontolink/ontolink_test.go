@@ -84,7 +84,11 @@ func open(t *testing.T, name, members string) *portlink.Member {
 		t.Fatal(err)
 	}
 	t.Cleanup(m.Close)
-	for _, port := range m.P.Wire.Ports["weight"] { // a choice of hers (the remedy offered): no way likelier here
+	weights, err := m.P.Ports("weight")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, port := range weights { // a choice of hers (the remedy offered): no way likelier here
 		if err := m.P.BindWeight(port, func([]string, rt.Counts) float64 { return 1 }); err != nil {
 			t.Fatal(err)
 		}

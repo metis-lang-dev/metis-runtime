@@ -452,12 +452,12 @@ func TestTheDomainGoldensThroughLoad(t *testing.T) {
 					t.Fatal(err)
 				}
 				// the sidecar is what the golden was driven with
-				if fmt.Sprint(p.canon()) != fmt.Sprint(g.canon) || fmt.Sprint(p.Stages) != fmt.Sprint(g.stages) {
-					t.Fatalf("%s: the sidecar's canon/stages are not the golden's", n)
+				canon, names := []int{}, []string{}
+				for _, d := range p.Defs() {
+					canon, names = append(canon, d.Canon), append(names, d.Name)
 				}
-				names := make([]string, len(p.Events))
-				for i, e := range p.Events {
-					names[i] = e.Name
+				if fmt.Sprint(canon) != fmt.Sprint(g.canon) || fmt.Sprint(p.Stages) != fmt.Sprint(g.stages) {
+					t.Fatalf("%s: the sidecar's canon/stages are not the golden's", n)
 				}
 				g.bind(t, p.Runtime)
 				return p.Runtime, names
@@ -630,25 +630,82 @@ func TestTickAndArgs(t *testing.T) {
 	}
 }
 
-// the wire as data: every domain golden's canonical body, at its #init,
-// hashes to the sidecar's key (metispy's program_key)
-func TestTheWireKeysTheBundle(t *testing.T) {
+// the runtime's own table (ABI 4) against the Go reading of the same files
+// (wire_ref_test.go, this package's before): every domain golden's bundle
+// key is the sidecar's, a key at another (stage, counts) is the reference's,
+// and every event, the init, the stages and the ports read back as parsed
+func TestTheRuntimeTableIsTheWire(t *testing.T) {
 	py := metispyDir(t)
+	dirs := []string{}
 	for _, n := range []string{"dog", "plant", "kitchen", "kitchen_shared"} {
-		p, err := Load(filepath.Join(py, "tests/goldens/artifact", n+".metis"))
-		if err != nil {
-			t.Fatal(err)
+		dirs = append(dirs, filepath.Join(py, "tests/goldens/artifact", n+".metis"))
+	}
+	if d := os.Getenv("METIS_TABLE_ARTIFACT"); d != "" { // a large one, e.g. an image's member
+		dirs = append(dirs, d)
+	}
+	for _, dir := range dirs {
+		checkTable(t, dir)
+	}
+}
+
+func checkTable(t *testing.T, dir string) {
+	t.Helper()
+	p, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	real, _ := filepath.EvalSymlinks(dir)
+	w, err := ReadWire(filepath.Join(real, "ground.wire"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc, err := ReadSidecar(real)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if k, err := p.BundleKey(); err != nil || k != p.Key {
+		t.Fatalf("%s: the runtime keys %s (%v), the sidecar says %s", dir, k, err, p.Key)
+	}
+	body, err := w.CanonicalBody(p.Stages)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, at := range []struct {
+		stage  string
+		counts map[string]int
+	}{{p.Stages[len(p.Stages)-1], map[string]int{}}, {p.Stages[0], map[string]int{"a(b)": 2, "z": 1, "zero": 0}}} {
+		k, err := p.ProgramKey(at.stage, at.counts)
+		if want := ProgramKey(body, at.stage, at.counts); err != nil || k != want {
+			t.Fatalf("%s: key at %s %v: %s (%v), the reference %s", dir, at.stage, at.counts, k, err, want)
 		}
-		k, err := p.Wire.Key(p.Stages)
-		p.Close()
-		if err != nil {
-			t.Fatal(err)
+	}
+	n, _ := p.NEvents()
+	if n != len(w.Events) || n != len(sc.Events) {
+		t.Fatalf("%s: %d events, the wire %d, the sidecar %d", dir, n, len(w.Events), len(sc.Events))
+	}
+	for i, d := range p.Defs() {
+		e := w.Events[i]
+		if d.Index != i || d.Name != e.Name || d.Stage != e.Stage || d.Post != e.Post || d.Weight != e.Weight ||
+			d.Kind() != e.Kind() || fmt.Sprint(d.Consume, d.Produce, d.Persist) != fmt.Sprint(e.Consume, e.Produce, e.Persist) {
+			t.Fatalf("%s: event %d: %+v, the wire %+v", dir, i, d, e)
 		}
-		if k != p.Key {
-			t.Fatalf("%s: the wire keys %s, the sidecar says %s", n, k, p.Key)
+		if info, err := p.Info(i); err != nil || info != sc.Events[i] {
+			t.Fatalf("%s: event %d: %+v (%v), the sidecar %+v", dir, i, info, err, sc.Events[i])
 		}
-		if len(p.Wire.Events) != len(p.Events) {
-			t.Fatalf("%s: %d wire events, %d sidecar events", n, len(p.Wire.Events), len(p.Events))
+	}
+	if init, err := p.InitCounts(); err != nil || fmt.Sprint(init) != fmt.Sprint(w.Init) {
+		t.Fatalf("%s: init %v (%v), the wire %v", dir, init, err, w.Init)
+	}
+	if st, at, err := p.StageNames(); err != nil || fmt.Sprint(st) != fmt.Sprint(sc.Stages) || at != w.InitStage {
+		t.Fatalf("%s: stages %v at %d (%v), the sidecar %v at %d", dir, st, at, err, sc.Stages, w.InitStage)
+	}
+	for _, k := range []string{"in", "out", "guard", "weight"} {
+		if ps, err := p.Ports(k); err != nil || fmt.Sprint(ps) != fmt.Sprint(w.Ports[k]) {
+			t.Fatalf("%s: %s ports %v (%v), the wire %v", dir, k, ps, err, w.Ports[k])
 		}
+	}
+	if _, ok, _ := p.AtomID("no such atom"); ok {
+		t.Fatal("an atom the program does not have")
 	}
 }

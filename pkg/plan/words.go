@@ -98,9 +98,9 @@ func (pl *Planner) Vocabulary() Vocabulary {
 	sort.Strings(v.Deeds)
 	// the goals: what a plan rule leaves, of a kind a goal may be, said as a phrase
 	made := map[string]bool{}
-	for i := range pl.p.Wire.Events {
+	for i := range pl.evs {
 		if pl.planEv[i] {
-			for _, c := range pl.p.Wire.Events[i].Produce {
+			for _, c := range pl.evs[i].Produce {
 				made[c.Atom] = true
 			}
 		}
