@@ -132,38 +132,39 @@ func ref(seq, beat int, event string, run string) Ordered {
 
 // Ordered is a JSON object with its keys in insertion order (py dicts).
 type Ordered struct {
-	keys []string
-	vals map[string]any
+	kvs []orderedKV // in insertion order; a few keys, so a scan beats a map
 }
 
-// With is o with k set (appended when new).
+type orderedKV struct {
+	k string
+	v any
+}
+
+// With is o with k set (appended when new; in place when there). o itself is
+// unchanged: one copy of its pairs, where a map was copied whole for each key.
 func (o Ordered) With(k string, v any) Ordered {
-	if o.vals == nil {
-		o.vals = map[string]any{}
+	n := make([]orderedKV, len(o.kvs), len(o.kvs)+1)
+	copy(n, o.kvs)
+	for i := range n {
+		if n[i].k == k {
+			n[i].v = v
+			return Ordered{n}
+		}
 	}
-	if _, ok := o.vals[k]; !ok {
-		o.keys = append(append([]string{}, o.keys...), k)
-	}
-	nv := map[string]any{}
-	for kk, vv := range o.vals {
-		nv[kk] = vv
-	}
-	nv[k] = v
-	o.vals = nv
-	return o
+	return Ordered{append(n, orderedKV{k, v})}
 }
 
 func (o Ordered) MarshalJSON() ([]byte, error) {
 	var b bytes.Buffer
 	b.WriteByte('{')
-	for i, k := range o.keys {
+	for i, kv := range o.kvs {
 		if i > 0 {
 			b.WriteByte(',')
 		}
-		kb, _ := json.Marshal(k)
+		kb, _ := json.Marshal(kv.k)
 		b.Write(kb)
 		b.WriteByte(':')
-		vb, err := json.Marshal(o.vals[k])
+		vb, err := json.Marshal(kv.v)
 		if err != nil {
 			return nil, err
 		}

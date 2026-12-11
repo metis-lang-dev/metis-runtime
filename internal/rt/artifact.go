@@ -65,6 +65,8 @@ func readSidecar(dir string, in interner) (Sidecar, error) {
 	if s.Format != SidecarFormat {
 		return s, fmt.Errorf("%s/sidecar.json: format %q, want %q", dir, s.Format, SidecarFormat)
 	}
+	// exactly as many events as read: json's growth leaves up to a quarter more
+	s.Events = append(make([]SidecarEvent, 0, len(s.Events)), s.Events...)
 	for i := range s.Events {
 		e := &s.Events[i]
 		if e.I != i {
