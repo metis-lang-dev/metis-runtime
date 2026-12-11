@@ -126,6 +126,7 @@ type Planner struct {
 	makers map[string][]int
 	known  map[string]bool // every atom some event names
 	said   map[string]bool // the atoms worth saying: a premise of some rule, or what a plan rule leaves
+	evs    []rt.Def        // the sandbox's events, read once from the runtime: a search scans them at every step
 }
 
 // Open loads a sandbox's artifact (members/<name> of its image: ground.wire, sidecar.json) and the declaration at
@@ -136,7 +137,15 @@ func Open(artifact, decl string) (*Planner, error) {
 		return nil, err
 	}
 	pl := &Planner{p: p, planEv: map[int]bool{}, makers: map[string][]int{}, known: map[string]bool{}, said: map[string]bool{}}
-	for _, port := range p.Wire.Ports["weight"] { // a search branches on every way: no way is likelier
+	weights, err := p.Ports("weight")
+	if err != nil {
+		p.Close()
+		return nil, err
+	}
+	for _, d := range p.Defs() {
+		pl.evs = append(pl.evs, d)
+	}
+	for _, port := range weights { // a search branches on every way: no way is likelier
 		if err := p.BindWeight(port, func([]string, rt.Counts) float64 { return 1 }); err != nil {
 			p.Close()
 			return nil, err
@@ -146,7 +155,7 @@ func Open(artifact, decl string) (*Planner, error) {
 		p.Close()
 		return nil, err
 	}
-	for i, e := range p.Wire.Events {
+	for i, e := range pl.evs {
 		takes, leaves := false, false
 		for _, c := range append(append([]rt.Count{}, e.Consume...), e.Persist...) {
 			takes = takes || strings.HasPrefix(c.Atom, "option(")
@@ -205,11 +214,11 @@ func (pl *Planner) Knows(atom string) bool { return pl.known[atom] }
 // Universe is every option a plan rule can use.
 func (pl *Planner) Universe() []Option {
 	seen, out := map[Option]bool{}, []Option{}
-	for i := range pl.p.Wire.Events {
+	for i := range pl.evs {
 		if !pl.planEv[i] {
 			continue
 		}
-		e := pl.p.Wire.Events[i]
+		e := pl.evs[i]
 		for _, c := range append(append([]rt.Count{}, e.Consume...), e.Persist...) {
 			if p, xs := args(c.Atom); p == "option" && len(xs) == 2 && !seen[Option{xs[0], xs[1]}] {
 				seen[Option{xs[0], xs[1]}] = true
@@ -226,7 +235,7 @@ func (pl *Planner) Allows(role string) map[Option]bool {
 	if pl.decl == nil {
 		return out
 	}
-	for _, e := range pl.p.Wire.Events {
+	for _, e := range pl.evs {
 		if e.Kind() != "clause" {
 			continue
 		}
@@ -474,7 +483,7 @@ func (pl *Planner) search(start state, goal string, within int, whole bool) (fou
 				return
 			}
 			for _, c := range cands {
-				ev := pl.p.Wire.Events[c.Index]
+				ev := pl.evs[c.Index]
 				var leaves string
 				if pl.planEv[c.Index] {
 					if why := pl.otherCauses(ev, st); len(why) > 0 {
@@ -537,7 +546,7 @@ func (pl *Planner) search(start state, goal string, within int, whole bool) (fou
 
 // otherCauses: a step that takes a cause away, while the sandbox's own why-rules find another cause of the same
 // quality and level in the state after it: the reasons.
-func (pl *Planner) otherCauses(ev rt.WireEvent, st state) []string {
+func (pl *Planner) otherCauses(ev rt.Def, st state) []string {
 	if pl.decl == nil || pl.decl.Causes == nil {
 		return nil
 	}
@@ -584,7 +593,7 @@ func (pl *Planner) otherCauses(ev rt.WireEvent, st state) []string {
 		others = append(others, pat(o))
 	}
 	var out []string
-	for _, c := range pl.p.Wire.Events {
+	for _, c := range pl.evs {
 		if c.Kind() != "clause" {
 			continue
 		}
@@ -642,7 +651,7 @@ func (pl *Planner) steps(goal string, path []link) (Found, []string) {
 	}
 	var keep []kept
 	for i := len(path) - 1; i >= 0; i-- {
-		ev := pl.p.Wire.Events[path[i].ev]
+		ev := pl.evs[path[i].ev]
 		hit := false
 		for _, c := range ev.Produce {
 			hit = hit || need[c.Atom]
@@ -664,14 +673,14 @@ func (pl *Planner) steps(goal string, path []link) (Found, []string) {
 		if !pl.planEv[keep[i].ev] {
 			continue
 		}
-		ev := pl.p.Wire.Events[keep[i].ev]
+		ev := pl.evs[keep[i].ev]
 		for _, c := range ev.Produce {
 			if p, xs := args(c.Atom); p == "did" && len(xs) == 2 {
 				f.Steps = append(f.Steps, Step{Option: Option{xs[0], xs[1]}, Leaves: strings.TrimPrefix(keep[i].leaves, fmt.Sprintf("'%s %s' ", xs[0], words(xs[1])))})
 				starts = append(starts, keep[i].from)
 			}
 		}
-		if line := pl.p.Events[keep[i].ev].Line; line != "" {
+		if line := pl.p.Doc(keep[i].ev).Line; line != "" {
 			_, b := bind(ev.Name)
 			means := hole.ReplaceAllStringFunc(line, func(m string) string {
 				if v, ok := b[m[1:len(m)-1]]; ok {
@@ -763,7 +772,7 @@ func (pl *Planner) lacking(goal string, world map[string]int, options []Option, 
 	for _, o := range options {
 		held[fmt.Sprintf("option(%s,%s)", o.Deed, o.Class)] = 1
 	}
-	evs := pl.p.Wire.Events
+	evs := pl.evs
 	premises := func(i int) []string {
 		var out []string
 		for _, c := range append(append([]rt.Count{}, evs[i].Consume...), evs[i].Persist...) {

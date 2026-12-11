@@ -114,10 +114,14 @@ func (b *Bridge) checkInputs(m *portlink.Member) (why []string) {
 	for a := range m.P.Init {
 		made[a] = true
 	}
-	for _, c := range m.P.Wire.Init {
+	init, err := m.P.InitCounts()
+	if err != nil {
+		return []string{err.Error()}
+	}
+	for _, c := range init {
 		made[c.Atom] = true
 	}
-	for _, e := range m.P.Wire.Events {
+	for _, e := range m.P.Defs() {
 		for _, c := range e.Consume {
 			used[c.Atom] = true
 		}
@@ -170,7 +174,7 @@ func (b *Bridge) needs(m *portlink.Member, pure func(string) bool) map[string][]
 		cmds["cmd("+o.Cmd+")"] = append(cmds["cmd("+o.Cmd+")"], v)
 	}
 	out := map[string][]string{}
-	for _, e := range m.P.Wire.Events {
+	for _, e := range m.P.Defs() {
 		var verbs, inputs []string
 		for _, c := range slices.Concat(e.Consume, e.Persist) {
 			verbs = append(verbs, cmds[c.Atom]...)

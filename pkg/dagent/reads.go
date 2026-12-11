@@ -14,14 +14,26 @@ import (
 	"strings"
 	"sync"
 	"unicode"
+
+	"github.com/metis-lang-dev/metis-runtime/internal/rt"
 )
 
 type span struct{ first, head, last int }
 
-// tEv is one event of the program as the REPL's events table holds it.
+// tEv is one event of the program as the REPL's events table shows it, read from the runtime's table when needed.
 type tEv struct {
 	Kind, Stage, Post, Name   string
-	Consume, Produce, Persist map[string]int
+	Consume, Produce, Persist []rt.Count
+}
+
+// has is the atom's count in cs, and whether it is there.
+func has(cs []rt.Count, a string) (int, bool) {
+	for _, c := range cs {
+		if c.Atom == a {
+			return c.N, true
+		}
+	}
+	return 0, false
 }
 
 // Reads renders the T reads over a shell.
@@ -55,8 +67,48 @@ var notRules = map[string]bool{"catalog": true, "provenance": true, "type": true
 type readsIndex struct {
 	lines []string
 	spans map[string]span
-	tbl   []tEv       // canonical (normative) order
-	byW   map[int]int // wire index -> tbl index
+	wire  []int32 // canonical (normative) index -> wire index: the order the table reads in
+	p     *rt.Program
+}
+
+// n is the number of events.
+func (x *readsIndex) n() int { return len(x.wire) }
+
+// byW is the wire event's canonical index.
+func (x *readsIndex) byW(i int) int {
+	d, err := x.p.EventAt(i)
+	if err != nil {
+		return -1
+	}
+	return d.Canon
+}
+
+// ev is the event at canonical index k, read from the runtime.
+func (x *readsIndex) ev(k int) tEv {
+	d, err := x.p.EventAt(int(x.wire[k]))
+	if err != nil {
+		return tEv{}
+	}
+	post := ""
+	if d.Post >= 0 && d.Post < len(x.p.Stages) {
+		post = x.p.Stages[d.Post]
+	}
+	stage := ""
+	if d.Stage >= 0 && d.Stage < len(x.p.Stages) {
+		stage = x.p.Stages[d.Stage]
+	}
+	return tEv{d.Kind(), stage, post, d.Name, d.Consume, d.Produce, d.Persist}
+}
+
+// all ranges over the events in canonical order.
+func (x *readsIndex) all() func(func(int, tEv) bool) {
+	return func(yield func(int, tEv) bool) {
+		for k := range x.wire {
+			if !yield(k, x.ev(k)) {
+				return
+			}
+		}
+	}
 }
 
 // NewReads keeps the shell and the source; the index waits for a read.
@@ -70,25 +122,15 @@ func (r *Reads) Indexed() bool { return r.ix != nil }
 // idx is the index, built once at the first read that needs it.
 func (r *Reads) idx() *readsIndex {
 	r.ixOnce.Do(func() {
-		x := &readsIndex{byW: map[int]int{}}
+		x := &readsIndex{p: r.Sh.P}
 		x.lines = splitLines(r.Text)
 		x.spans = ruleSpans(x.lines)
-		w, sc := r.Sh.P.Wire, r.Sh.P.Sidecar
-		order := make([]int, len(w.Events))
-		for i := range order {
-			order[i] = i
-		}
-		sort.SliceStable(order, func(a, b int) bool { return sc.Events[order[a]].Canon < sc.Events[order[b]].Canon })
-		x.tbl = make([]tEv, 0, len(order))
-		for k, i := range order {
-			e := w.Events[i]
-			post := ""
-			if e.Post >= 0 {
-				post = sc.Stages[e.Post]
+		n, _ := x.p.NEvents()
+		x.wire = make([]int32, n)
+		for i := 0; i < n; i++ { // canon is a permutation of the wire's indices
+			if k := x.byW(i); k >= 0 && k < n {
+				x.wire[k] = int32(i)
 			}
-			x.tbl = append(x.tbl, tEv{e.Kind(), sc.Stages[e.Stage], post, sc.Events[i].Name,
-				countMap(e.Consume), countMap(e.Produce), countMap(e.Persist)})
-			x.byW[i] = k
 		}
 		r.ix = x
 	})
@@ -167,7 +209,7 @@ func (r *Reads) src(name string) string {
 }
 
 type cand struct {
-	t int // tbl index
+	t int // canonical index
 	w float64
 }
 
@@ -178,7 +220,7 @@ func (r *Reads) candidates() ([]cand, error) {
 	}
 	out := make([]cand, len(cs))
 	for k, c := range cs {
-		out[k] = cand{r.idx().byW[c.Index], c.Weight}
+		out[k] = cand{r.idx().byW(c.Index), c.Weight}
 	}
 	return out, nil
 }
@@ -378,9 +420,9 @@ func (r *Reads) Events() (string, error) {
 	}
 	var out []string
 	for k, c := range ws {
-		out = append(out, fmt.Sprintf("  %d. %s  w=%s  p=%s", k+1, r.idx().tbl[c.t].Name, pyG(c.w), pyG(c.w/total)))
+		out = append(out, fmt.Sprintf("  %d. %s  w=%s  p=%s", k+1, r.idx().ev(c.t).Name, pyG(c.w), pyG(c.w/total)))
 	}
-	if r.idx().tbl[ws[0].t].Kind == "link" {
+	if r.idx().ev(ws[0].t).Kind == "link" {
 		out = append(out, "  (quiescence links — firing switches stage)")
 	}
 	return strings.Join(out, "\n"), nil
@@ -421,7 +463,7 @@ func (r *Reads) relevance() (*relevance, CGraph, []cand, error) {
 	}
 	rel := &relevance{enabled: map[string]int{}, cone: map[string][]int{}, pruned: map[string][]int{}}
 	for _, c := range cs {
-		rel.enabled[r.src(r.idx().tbl[c.t].Name)]++
+		rel.enabled[r.src(r.idx().ev(c.t).Name)]++
 	}
 	g := r.causal()
 	stage := sh.Stage
@@ -456,7 +498,7 @@ func (r *Reads) relevance() (*relevance, CGraph, []cand, error) {
 		}
 	}
 	inStage := map[string]bool{}
-	for _, e := range r.idx().tbl {
+	for _, e := range r.idx().all() {
 		n := r.src(e.Name)
 		if e.Stage == sh.Stage && !inStage[n] {
 			inStage[n] = true
@@ -503,16 +545,16 @@ func (r *Reads) waitingOn(name string, cs []cand) string {
 	found := false
 	var bestKind string
 	var best []string
-	for _, e := range r.idx().tbl {
+	for _, e := range r.idx().all() {
 		if e.Stage != sh.Stage || r.src(e.Name) != name {
 			continue
 		}
 		need := map[string]int{}
-		for a, n := range e.Consume {
-			need[a] += n
+		for _, c := range e.Consume {
+			need[c.Atom] += c.N
 		}
-		for a, n := range e.Persist {
-			need[a] += n
+		for _, c := range e.Persist {
+			need[c.Atom] += c.N
 		}
 		var miss []string
 		for a, n := range need {
@@ -536,12 +578,12 @@ func (r *Reads) waitingOn(name string, cs []cand) string {
 	}
 	maker := func(a string) (string, bool) {
 		for _, c := range cs {
-			if _, ok := r.idx().tbl[c.t].Produce[a]; ok {
-				return r.src(r.idx().tbl[c.t].Name) + "*", true
+			if _, ok := has(r.idx().ev(c.t).Produce, a); ok {
+				return r.src(r.idx().ev(c.t).Name) + "*", true
 			}
 		}
-		for _, e := range r.idx().tbl {
-			if _, ok := e.Produce[a]; ok && e.Stage == sh.Stage {
+		for _, e := range r.idx().all() {
+			if _, ok := has(e.Produce, a); ok && e.Stage == sh.Stage {
 				return r.src(e.Name), true
 			}
 		}
@@ -685,7 +727,7 @@ func (r *Reads) Ctx(arg string) (string, error) {
 	}
 	kinds := map[string]bool{}
 	for _, c := range cs {
-		kinds[r.idx().tbl[c.t].Kind] = true
+		kinds[r.idx().ev(c.t).Kind] = true
 	}
 	status := "RUNNING"
 	switch {

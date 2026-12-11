@@ -200,9 +200,14 @@ func NewAgent(d Domain, seed uint64, caseName string) (*Agent, error) {
 		}
 		plugin = a.Host
 	}
+	weightPorts, err := p.Ports("weight")
+	if err != nil {
+		p.Close()
+		return nil, err
+	}
 	if wh, ok := plugin.(rt.Weighted); ok { // the host prices the wire's weight ports
 		ws := wh.Weights()
-		for _, port := range p.Wire.Ports["weight"] {
+		for _, port := range weightPorts {
 			fn, ok := ws[port]
 			if !ok {
 				p.Close()
@@ -235,11 +240,6 @@ func NewAgent(d Domain, seed uint64, caseName string) (*Agent, error) {
 			return out
 		}
 	}
-	body, err := p.Wire.CanonicalBody(p.Stages)
-	if err != nil {
-		p.Close()
-		return nil, err
-	}
 	var cards []SideCard
 	if len(p.Cards) > 0 {
 		if err := json.Unmarshal(p.Cards, &cards); err != nil {
@@ -247,7 +247,7 @@ func NewAgent(d Domain, seed uint64, caseName string) (*Agent, error) {
 			return nil, err
 		}
 	}
-	if a.W, err = NewWatch(a.Sh, body, cards); err != nil {
+	if a.W, err = NewWatch(a.Sh, cards); err != nil {
 		p.Close()
 		return nil, err
 	}
@@ -255,7 +255,7 @@ func NewAgent(d Domain, seed uint64, caseName string) (*Agent, error) {
 		a.W.Beats = d.Beats
 	}
 	a.R = NewReads(a.Sh, d.Source)
-	if len(p.Wire.Ports["weight"]) > 0 && plugin != nil {
+	if len(weightPorts) > 0 && plugin != nil {
 		a.R.PricedBy = d.PricedBy
 		if a.R.PricedBy == "" {
 			a.R.PricedBy = d.PluginSpec
@@ -270,7 +270,9 @@ func NewAgent(d Domain, seed uint64, caseName string) (*Agent, error) {
 	a.Mapper = NewMapper(d.Spec.Card)
 	a.handles = cardHandleNames(d.Spec.Card)
 	docs := map[string]string{}
-	for _, e := range p.Events {
+	n, _ := p.NEvents()
+	for i := 0; i < n; i++ {
+		e := p.Doc(i)
 		if _, ok := docs[e.Rule]; !ok {
 			docs[e.Rule] = e.Line
 		}

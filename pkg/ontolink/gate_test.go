@@ -393,7 +393,7 @@ func TestAProposalNobodyCanCarryOutIsSaid(t *testing.T) {
 func TestAHomesGateIsMadeFromTheRunningDirectorsRules(t *testing.T) {
 	r := newRig(t)
 	var rules []string
-	for _, e := range r.dir.P.Events {
+	for _, e := range r.dir.P.Defs() {
 		rules = append(rules, e.Name)
 	}
 	onto, devices := filepath.Join(r.src, "ontology"), filepath.Join(r.src, "devices")
@@ -746,7 +746,7 @@ func TestSkillsOfDomainsSheHasNotArePassedOver(t *testing.T) {
 		t.Errorf("%v %v %v", b, why, err)
 	}
 	var rules []string
-	for _, e := range r.dir.P.Events {
+	for _, e := range r.dir.P.Defs() {
 		rules = append(rules, e.Name)
 	}
 	if _, err := HomeGate(rules, filepath.Join(r.src, "ontology"), devices, []string{"timers"}); err != nil {
@@ -862,7 +862,7 @@ func TestBeginsThatFailInAnyOrder(t *testing.T) {
 func TestOnlyPluginsAreAsked(t *testing.T) {
 	r := newRig(t)
 	var rules []string
-	for _, e := range r.dir.P.Events {
+	for _, e := range r.dir.P.Defs() {
 		rules = append(rules, e.Name)
 	}
 	g, err := PluginsOnly(rules, filepath.Join(r.src, "ontology"), []string{"music", "home_music", "kitchen_lights"})

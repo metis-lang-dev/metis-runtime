@@ -166,6 +166,7 @@ type Runtime struct {
 	p        *C.metis_rt
 	weights  map[string]cgo.Handle
 	observer cgo.Handle
+	atoms    atoms // the atom names read so far (table.go)
 }
 
 // New makes an empty handle; Close frees it.
@@ -246,9 +247,13 @@ func (w *wireArgs) call(f func(path *C.char, canon *C.int, nc C.size_t, stages *
 func (r *Runtime) LoadWire(path string, canon []int, stages []string) error {
 	w := newWireArgs(path, canon, stages)
 	defer w.free()
-	return r.check(w.call(func(p *C.char, c *C.int, nc C.size_t, s **C.char, ns C.size_t) C.metis_rt_status {
+	err := r.check(w.call(func(p *C.char, c *C.int, nc C.size_t, s **C.char, ns C.size_t) C.metis_rt_status {
 		return C.metis_rt_load(r.p, p, c, nc, s, ns)
 	}))
+	if err == nil {
+		r.resetAtoms() // a new program: new ids
+	}
+	return err
 }
 
 // ReloadWire is the hot swap: a new program, or an error and the old one
@@ -257,9 +262,13 @@ func (r *Runtime) LoadWire(path string, canon []int, stages []string) error {
 func (r *Runtime) ReloadWire(path string, canon []int, stages []string) error {
 	w := newWireArgs(path, canon, stages)
 	defer w.free()
-	return r.check(w.call(func(p *C.char, c *C.int, nc C.size_t, s **C.char, ns C.size_t) C.metis_rt_status {
+	err := r.check(w.call(func(p *C.char, c *C.int, nc C.size_t, s **C.char, ns C.size_t) C.metis_rt_status {
 		return C.metis_rt_reload(r.p, p, c, nc, s, ns)
 	}))
+	if err == nil {
+		r.resetAtoms() // a new program: new ids
+	}
+	return err
 }
 
 // BindWeight binds (or rebinds) a weight port; it persists across loads.

@@ -37,14 +37,13 @@ func (s *Service) directorRules() ([]string, error) {
 		return nil, fmt.Errorf("the home has no director (it is not a composition)")
 	}
 	a := s.tick.D.Agents[s.tick.Dir.Name]
-	if a == nil || len(a.Sh.P.Events) == 0 {
+	if a == nil {
 		return nil, fmt.Errorf("the director %s has no ground rules", s.tick.Dir.Name)
 	}
-	out := make([]string, len(a.Sh.P.Events))
-	for i, e := range a.Sh.P.Events {
-		out[i] = e.Name
+	if n, _ := a.Sh.P.NEvents(); n == 0 {
+		return nil, fmt.Errorf("the director %s has no ground rules", s.tick.Dir.Name)
 	}
-	return out, nil
+	return a.Sh.P.Names(), nil
 }
 
 // Hold runs f with the home held, as a request of its own is: no beat and no other request runs meanwhile. A

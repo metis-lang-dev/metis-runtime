@@ -1,7 +1,10 @@
 package rt
 
-// The ground wire as data (metispy metis/kernel/wire.py emit_program): the
-// same file the runtime loads, read for what the harness needs beyond the
+// The tests' reference: the ground wire parsed in Go and metispy's
+// canonical body built from it, as this package did before the runtime's
+// own table (ABI 4) served both. It checks the runtime's program_key and
+// event table against an independent reading of the same file. Formerly:
+// the same file the runtime loads, read for what the harness needs beyond the
 // live state — every event's consume/produce/persist and weight (the T
 // reads' rules and cone, a waiting rule's maker) and the canonical body
 // program_key hashes (grounding does not read the init, so a record's key
@@ -52,16 +55,6 @@ type Wire struct {
 // every event's name and atoms are substrings of its scanned line, so each
 // whole line stays alive (claudia's Pocket heap: 15.5 MB of wire lines); and
 // a sidecar repeats a rule's doc, kind and stage for each of its events.
-type interner map[string]string
-
-func (in interner) of(s string) string {
-	if c, ok := in[s]; ok {
-		return c
-	}
-	c := strings.Clone(s)
-	in[c] = c
-	return c
-}
 
 // ReadWire parses a ground.wire file.
 func ReadWire(path string) (*Wire, error) { return readWire(path, interner{}) }

@@ -39,11 +39,7 @@ var atomRe = regexp.MustCompile(`\b([a-z_]+)\(`)
 
 // ReadTables reads the director's image. ontology: the folder of the ontology's source, for the class tree only.
 func ReadTables(director *portlink.Member, ontology string) (*Tables, error) {
-	rules := make([]string, len(director.P.Events))
-	for i, e := range director.P.Events {
-		rules[i] = e.Name
-	}
-	return TablesOf(rules, ontology)
+	return TablesOf(director.P.Names(), ontology)
 }
 
 // TablesOf: the same, from the names of the director's ground rules (metishome's GateOf gives the running one's).

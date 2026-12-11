@@ -40,7 +40,11 @@ func Mirror(sh *Shell, w *Watch) (MirrorRow, error) {
 	}
 	kinds := map[string]bool{}
 	for _, c := range cs {
-		kinds[sh.P.Wire.Events[c.Index].Kind()] = true
+		d, err := sh.P.EventAt(c.Index)
+		if err != nil {
+			return MirrorRow{}, err
+		}
+		kinds[d.Kind()] = true
 	}
 	row := MirrorRow{Path: sh.Path, Stage: sh.Stage, Horizon: sh.P.Steps, Beliefs: map[string]*float64{},
 		Now: map[string]int{}, Queries: append([]string{}, sh.P.Queries...)}
@@ -324,10 +328,11 @@ func (t *TemplateConsult) Consult(question, situation string, lr *Refusal) (Cons
 func (t *TemplateConsult) named(question string) []string {
 	q := " " + strings.ToLower(question) + " "
 	atoms := map[string]bool{}
-	for _, c := range t.Sh.P.Wire.Init {
+	init, _ := t.Sh.P.InitCounts()
+	for _, c := range init {
 		atoms[c.Atom] = true
 	}
-	for _, e := range t.Sh.P.Wire.Events {
+	for _, e := range t.Sh.P.Defs() {
 		for _, cs := range [][]rt.Count{e.Consume, e.Produce, e.Persist} {
 			for _, c := range cs {
 				atoms[c.Atom] = true
