@@ -1,0 +1,14 @@
+% director: the home by name alone (EXPERIMENT). One domain, the planner, the person's one kind of intent.
+catalog director 1.
+provenance text "the named home's director: the person's intents to the home's devices" "2026-12-12".
+include "../director_domain.llp".
+
+type domain {home}.
+type kind {ask_home}.
+
+planner(home).
+handles(home, ask_home).
+
+#init fresh 1
+#init active(home) 1
+#init attention(home) 1

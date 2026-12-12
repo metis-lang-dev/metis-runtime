@@ -1,0 +1,6 @@
+display: the director
+line: "the director: routes a person's requests to the home's devices"
+voice: line
+program: director.llp
+host: nina_world.host:director
+clock: {beats: 1}

@@ -1,0 +1,13 @@
+# The home by name (methodology/HOME-MODEL.md): EXPERIMENT, not deployed. One member, the home's devices as an
+# instance of the lifted domain (sitl/homeloop/home_devices.llp) for the reference house (sitl/homeloop/homes/
+# house.yaml), under a director of its own, so that the big SITL (sitl/loop.py: Live, the semantic world, the world
+# contracts, the adapters) runs it as it runs her deployed compositions.
+name: named
+capacity: shared/named_capacity.llp
+interfaces: [iface/named.llp]
+specialists: [home]
+direct: director
+planner: home
+response: 2
+world: {out: [ask_home], in: []}
+person: [ask_home]

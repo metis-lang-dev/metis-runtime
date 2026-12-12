@@ -1,0 +1,14 @@
+domains:
+  consult: false
+  records: null
+  seed: 1
+  tick: true
+scenario: named-deaf-light
+v3:
+  catalog: []
+  image: /home/axadmin/repo/r4/nina-narratives/workspaces/named/domains
+  loaded:
+  - home
+  - director
+  prompt:
+  - ../go/grammar/v3-orchestrator.txt

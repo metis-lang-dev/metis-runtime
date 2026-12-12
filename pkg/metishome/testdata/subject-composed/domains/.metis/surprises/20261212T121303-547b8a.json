@@ -1,0 +1,27 @@
+{
+ "world": {
+  "kind": "probabilistic",
+  "key": "upper_bedroom_lamp.power",
+  "why": "commanded on, no reading after 15 s",
+  "at": 35,
+  "k": 7
+ },
+ "member": "home",
+ "trace": "traces/named-deaf-light-s1-violation-world-upper_bedroom_lamp.power-7-7",
+ "window": [
+  7,
+  7
+ ],
+ "k": 7,
+ "words": "world (probabilistic): upper_bedroom_lamp.power commanded on, no reading after 15 s",
+ "reading": "world (probabilistic): upper_bedroom_lamp.power commanded on, no reading after 15 s",
+ "who": "world",
+ "source": "runtime:sitl",
+ "finding": "violation",
+ "config": ".metis/traces/named-deaf-light-s1-violation-world-upper_bedroom_lamp.power-7-7/config.yaml",
+ "key": "named-deaf-light-s1:violation:world-upper_bedroom_lamp.power-7:7",
+ "id": "20261212T121303-547b8a",
+ "ts": "2026-12-12T12:13:03.978397+02:00",
+ "status": "open",
+ "run": "named-deaf-light-s1"
+}

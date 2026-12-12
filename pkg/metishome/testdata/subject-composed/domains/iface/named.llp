@@ -1,0 +1,3 @@
+catalog named_iface 1.
+namespace named_iface produce (dyn).
+pred ask_home : named_iface.
