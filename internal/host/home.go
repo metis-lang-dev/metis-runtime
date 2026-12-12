@@ -1641,8 +1641,13 @@ func (v *HomeView) Weights() map[string]rt.WeightFunc {
 // homeBeliefPorts are the ports the semantic world's home adapter offers (DESIGN.md §2).
 // mode, mood, mood_new and strain are the world's levels the packages read with a weight (lights, air and media read
 // home_mode since the fixed slots); without them a package refused to load on the simulation (weights_test.go).
+// The host's readings (overheating, quiet, owner_near, plugin) and the subject's frame (subject_*: a subject
+// package's, read only through the semantic world) are offered too, flat here.
 var homeBeliefPorts = []string{"present", "someone_home", "on", "unit_on", "light_on", "tv_on", "reachable", "preset",
-	"cold", "warm", "humid", "out_cold", "day", "mode", "mood", "mood_new", "strain"}
+	"cold", "warm", "humid", "out_cold", "day", "mode", "mood", "mood_new", "strain",
+	"overheating", "quiet", "owner_near", "plugin",
+	"subject_scope", "subject_size", "subject_holds", "subject_can", "subject_reach", "subject_fits", "subject_so",
+	"subject_is", "subject_marked", "subject_presence", "subject_climate"}
 
 // ── the simulated world's levels (metis-worlds home/world/home_host.py LEVELS, the world's numbers in
 // small): the same atoms the semantic world serves, so the goldens exercise the rules that read them ──

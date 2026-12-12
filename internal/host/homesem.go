@@ -49,6 +49,7 @@ type HomeSem struct {
 	joined map[string]bool
 	beat   semhome.Out // the last settle's outputs (its members' lines)
 	gen    int         // the settles so far
+	heard  []func(semhome.Occurrence)
 }
 
 // NewHomeSem is the backend on world w, commanding through ha.
@@ -76,8 +77,36 @@ func (h *HomeSem) Settle() semhome.Out {
 	h.mu.Lock()
 	h.beat = out
 	h.gen++
+	heard := append([]func(semhome.Occurrence){}, h.heard...)
 	h.mu.Unlock()
+	for _, o := range out.Occurred {
+		for _, f := range heard {
+			f(o)
+		}
+	}
 	return out
+}
+
+// OnOccurred: what the world sees happen at a settle (a room vacated, cold; a device lost; someone else's change),
+// each with its subject, handed to f as it is said (a subject package's host brings it to its rules).
+func (h *HomeSem) OnOccurred(f func(semhome.Occurrence)) {
+	h.mu.Lock()
+	h.heard = append(h.heard, f)
+	h.mu.Unlock()
+}
+
+// Focus names MEMBER's subject to the world (metis-worlds DESIGN.md §11): SEL (nil: no subject, the matter is
+// over), and for a set, what and to which value. The frame's ports follow it; the subject as the world resolved it.
+func (h *HomeSem) Focus(member string, sel *semhome.Selection, what, value string) *semhome.Framed {
+	out := h.apply(semhome.Event{At: h.Now(), Kind: "focus", Member: member, Sel: sel, Var: what, Value: value})
+	return out.Subject
+}
+
+// Act carries MEMBER's deed out on its subject: the orders for the devices that take it (each predicted at once,
+// read back within the grace), and those left with why.
+func (h *HomeSem) Act(member string, d semhome.Deed, rule, ref string) ([]semhome.Order, []semhome.Left) {
+	out := h.apply(semhome.Event{At: h.Now(), Kind: "act", Member: member, Do: &d, Rule: rule, Ref: ref})
+	return out.Orders, out.Left
 }
 
 // Gen is the number of settles so far (a reading is the same between two).

@@ -96,6 +96,9 @@ type Options struct {
 	// Hosts: the Go hosts of the agent's own packages (by name; each also in Packages), beside the
 	// home's
 	Hosts map[string]HostSpec
+	// Carrier: where a subject package's orders go, each to its provider (subject.go); nil: none is carried, each
+	// is the rules' failed(ACT)
+	Carrier Carrier
 }
 
 type Service struct {
@@ -113,6 +116,7 @@ type Service struct {
 	tools   []Tool
 	hashes  map[string]string
 	choice  *choiceBinding
+	subject map[string]*subject // the subject packages' (subject.go)
 }
 
 // final are the statuses that end a call, as the replier's and the agents' own (dagent, agent): failed too, a command
@@ -139,6 +143,9 @@ func Open(o Options) (*Service, error) {
 	}
 	register(o.Hosts)
 	s := &Service{o: o, pending: map[string]chan Outcome{}, passed: map[string]passed{}, doubted: map[string]passed{}, expired: map[string]Request{}}
+	if err := s.subjects(o.Packages); err != nil {
+		return nil, err
+	}
 	s.proc = &dagent.Process{Root: o.Root, Metisc: o.Metisc, Names: o.Packages, Records: o.Records, Session: o.Session}
 	if o.Sem != nil {
 		sh := s.proc.Shared()
@@ -539,6 +546,15 @@ func (s *Service) reply(r map[string]any) {
 			s.ended(id, "", o)
 		case kind == "result" && final[status]:
 			o := Outcome{status, text}
+			if sub := s.subject[d]; sub != nil {
+				left, none := sub.told(id)
+				if none && o.Status == "done" {
+					o.Status = "failed" // the rules said done; no provider took any of its orders
+				}
+				if left != "" {
+					o.Text = strings.TrimSpace(o.Text + " " + left)
+				}
+			}
 			ref, _ := r["ref"].(map[string]any)
 			rule, _ := ref["event"].(string)
 			ch <- o

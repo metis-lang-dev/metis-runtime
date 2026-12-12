@@ -44,6 +44,7 @@ type hosted struct {
 }
 
 func (x *hosted) Tick(counts map[string]int) ([]string, bool) {
+	x.bind()
 	x.beat++
 	lines := x.h.Tick(counts)
 	if lines == nil {
@@ -101,6 +102,32 @@ func (x *hosted) levels(counts map[string]int) []string {
 	}
 	return out
 }
+// bind gives a host that reads the semantic world its world (a subject package's).
+func (x *hosted) bind() {
+	b, ok := x.h.(interface{ bind(*host.HomeSem) })
+	if !ok || x.env == nil || x.env.Shared == nil {
+		return
+	}
+	if w, err := x.env.Shared.Home(); err == nil {
+		if sem, ok := w.Back.(*host.HomeSem); ok {
+			b.bind(sem)
+		}
+	}
+}
+
+// Take: a host that takes a call's command before its tick (a subject package's: dagent.Taker); any other takes
+// every command as it comes.
+func (x *hosted) Take(id, atom string, payload map[string]any) bool {
+	t, ok := x.h.(interface {
+		Take(id, atom string, payload map[string]any) bool
+	})
+	if !ok {
+		return true
+	}
+	x.bind()
+	return t.Take(id, atom, payload)
+}
+
 func (x *hosted) OnEvent(name string, args []string) { x.h.OnEvent(name, args, nil) }
 func (x *hosted) OnPayload(name string, args []string, payload map[string]any) {
 	x.h.OnEvent(name, args, payload)
@@ -133,6 +160,7 @@ var (
 	_ dagent.Payloaded = (*hosted)(nil)
 	_ dagent.Namer     = (*hosted)(nil)
 	_ dagent.Pender    = (*hosted)(nil)
+	_ dagent.Taker     = (*hosted)(nil)
 	_ rt.Weighted      = (*hosted)(nil)
 )
 

@@ -55,6 +55,13 @@ type HandleWords interface {
 	HandleWords() (order, words map[string][]string)
 }
 
+// Taker is an Inner that takes a queued command before its tick: a subject's host (metishome's subject.go) names
+// the command's subject to its world first, so that the frame's lines and the command reach the rules in the same
+// beat. A command it does not take now (another matter is open) waits in the queue for a later tick.
+type Taker interface {
+	Take(id, atom string, payload map[string]any) bool
+}
+
 // Inner is a catalog host with a hosted day (host.Plant, host.Dog).
 type Inner interface {
 	rt.Host
@@ -225,6 +232,24 @@ func (a *AgentHost) Tick(counts map[string]int) ([]string, bool) {
 			}
 		}
 		a.Inner.SetDue(due)
+	}
+	if tk, ok := a.Inner.(Taker); ok { // one matter at a time: what it does not take waits
+		var later []QItem
+		for i, q := range a.Queue {
+			if q.Retract {
+				continue
+			}
+			id := ""
+			if q.ID != nil {
+				id = *q.ID
+			}
+			if !tk.Take(id, q.Atom, q.Payload) {
+				later = append(later, a.Queue[i:]...)
+				a.Queue = a.Queue[:i]
+				break
+			}
+		}
+		defer func() { a.Queue = append(a.Queue, later...) }()
 	}
 	dos, end := a.Inner.Tick(counts)
 	if end {

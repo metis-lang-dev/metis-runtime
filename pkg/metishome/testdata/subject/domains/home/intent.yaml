@@ -1,0 +1,49 @@
+# The home's devices as one tool, whatever home it is (methodology/HOME-MODEL.md §5): a call's target is a
+# selection the world resolves (a device, a room, a floor, the home, of a kind, with exceptions), its value the
+# payload. No atom carries a device: every slot rides to the host (metis-runtime subject.go). EXPERIMENT.
+persona: |
+  You are the voice of a home's assistant. The person is talking to YOU. Map what the person says about the
+  home's devices to exactly one intent JSON. Respond with only the JSON.
+verbs:
+  - {verb: ON, meaning: "turn something on: a device, or a room's, a floor's, the home's (of a kind)"}
+  - {verb: OFF, meaning: "turn something off"}
+  - {verb: OPEN, meaning: "open a blind, a curtain, a door"}
+  - {verb: SHUT, meaning: "close a blind, a curtain, a door"}
+  - {verb: STOP, meaning: "stop a blind or a door that moves"}
+  - {verb: PLAY, meaning: "play on a player"}
+  - {verb: PAUSE, meaning: "pause a player"}
+  - {verb: SET, meaning: "set a level or a mode to a value: brightness, temperature, position, speed, volume, a colour, a mode (what, value)"}
+  - {verb: TUNE, meaning: "set a device's setting to a value (value)"}
+slots:
+  device: string
+  room: string
+  floor: string
+  home: string
+  kind: string
+  except: string
+  what: string
+  value: string
+guidance: |
+  Name the thing as the person does: `device` for one device or setting ("kitchen ceiling light"), `room` or
+  `floor` for all of a room's or a floor's, `home: "yes"` for the whole home. `kind` keeps only the devices of that
+  kind ("the lights": light): light, climate, fan, humidifier, dehumidifier, shade, door, water_heater, player,
+  switch. `except` lists what is left out ("all but the bedroom"). SET says `what` as the
+  device has it (brightness, temperature, position, percentage, volume, hvac_mode, colour) and the `value`.
+examples:
+  - ["turn on the kitchen ceiling light", {"intent":"ON","device":"kitchen ceiling light"}]
+  - ["lights off in the living room", {"intent":"OFF","room":"living room","kind":"light"}]
+  - ["turn everything off upstairs except the bedroom", {"intent":"OFF","floor":"upstairs","except":"bedroom"}]
+  - ["all the lights on", {"intent":"ON","home":"yes","kind":"light"}]
+  - ["set the bedroom thermostat to 21", {"intent":"SET","device":"bedroom thermostat","what":"temperature","value":"21"}]
+  - ["close the blinds in the bedroom", {"intent":"SHUT","room":"bedroom","kind":"shade"}]
+outcomes: {done: done, auto: done, refused: refused, unreached: failed, noticed: done, freed: done}
+map:
+  - {verb: ON, atom: "cmd(turn_on)", act: turn_on}
+  - {verb: OFF, atom: "cmd(turn_off)", act: turn_off}
+  - {verb: OPEN, atom: "cmd(open)", act: open}
+  - {verb: SHUT, atom: "cmd(shut)", act: shut}
+  - {verb: STOP, atom: "cmd(stop)", act: stop}
+  - {verb: PLAY, atom: "cmd(play)", act: play}
+  - {verb: PAUSE, atom: "cmd(pause)", act: pause}
+  - {verb: SET, atom: "cmd(set)", act: set}
+  - {verb: TUNE, atom: "cmd(set)", act: set}
