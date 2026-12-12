@@ -40,6 +40,7 @@ import (
 	"time"
 
 	"github.com/metis-lang-dev/metis-runtime/internal/rt"
+	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 )
 
 // HomeGrace is the beats a switched device is given before it is read back;
@@ -1235,6 +1236,8 @@ type HomeView struct {
 	// the semantic world's face: the rules fired this beat, the advice in the world and since when
 	fired   []firedRule
 	advised map[string]float64
+	// except: what the person left out of the scene being asked (the call's `except`, taken before its tick)
+	except []string
 }
 
 type firedRule struct {
@@ -1369,8 +1372,52 @@ func (v *HomeView) OnEvent(name string, args []string) {
 	_ = v.OnEventResult(name, args)
 }
 
+// Take: the scenes' call, before its tick: what the person left out of the scene (`except`: words, separated by
+// commas), for the world's occurrence of a mode with its lights off. Every other call is taken as it comes.
+func (v *HomeView) Take(id, atom string, payload map[string]any) bool {
+	if v.Pkg != "scenes" {
+		return true
+	}
+	v.W.mu.Lock()
+	defer v.W.mu.Unlock()
+	v.except = exceptOf(payload["except"])
+	return true
+}
+
+func exceptOf(x any) []string {
+	var out []string
+	add := func(w string) {
+		if w = strings.TrimSpace(w); w != "" {
+			out = append(out, w)
+		}
+	}
+	switch x := x.(type) {
+	case string:
+		for _, w := range strings.Split(x, ",") {
+			add(w)
+		}
+	case []any:
+		for _, w := range x {
+			add(fmt.Sprint(w))
+		}
+	}
+	return out
+}
+
+// darkModes: the home's modes that have its lights off. Set, the world says so on the home less what the person left
+// out: the member that keeps the home's devices (a subject package) takes it (nina-narratives HOME-MODEL.md §10
+// step 7: the scenes' light sweep without pools of rooms and lights).
+var darkModes = map[string]bool{"night": true, "away": true}
+
 // OnEventResult reports dispatch separately from the rule that requested it.
 func (v *HomeView) OnEventResult(name string, args []string) error {
+	var heard []semhome.Occurrence
+	var sem *HomeSem
+	defer func() { // after the world's lock: the subject hosts take it under their own
+		if len(heard) > 0 {
+			sem.Heard(heard)
+		}
+	}()
 	v.W.mu.Lock()
 	defer v.W.mu.Unlock()
 	base, _, _ := strings.Cut(name, "[")
@@ -1386,6 +1433,12 @@ func (v *HomeView) OnEventResult(name string, args []string) error {
 		// the home's mode into the world (a Metis conclusion, the mode port every package reads: nina-live's
 		// redesign, step 3), whatever routes the wishes
 		v.W.conclude("mode", scene, base)
+		except := v.except
+		v.except = nil
+		if s, ok := v.W.Back.(*HomeSem); ok && base == "scene_set" && darkModes[scene] {
+			sem = s
+			heard = []semhome.Occurrence{{What: scene, At: s.Now(), Subject: semhome.Selection{Home: true, Except: except}}}
+		}
 		if v.W.Composed {
 			return nil
 		}

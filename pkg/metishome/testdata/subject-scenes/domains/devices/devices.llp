@@ -1,0 +1,8 @@
+% devices — the home's devices in her composition, whatever home it is (nina-narratives methodology/HOME-MODEL.md §10
+% step 7): the subject package (home_devices.llp: no device, no room, no floor in it) with what her composition asks
+% of a member (its capacity, the person's call ask_devices). It replaces the lights, whose pools of light and room
+% roles it retires. Its own (nina-narratives): it names no provider's entity or service, so every provider serves it.
+catalog devices 1.
+include "home_devices.llp".
+include "../shared/home_map.llp".
+include "../iface/home.llp".

@@ -1,0 +1,5 @@
+% home — the crossing preds of the test's composition: the person's intent to each card.
+catalog home_iface 1.
+namespace home_iface produce (dyn).
+pred ask_devices : home_iface.
+pred ask_scenes : home_iface.

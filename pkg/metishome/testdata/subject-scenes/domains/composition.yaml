@@ -1,0 +1,12 @@
+# metis-runtime test data (subject_scenes_test.go): her catalog's two members of a home's lights, as nina-narratives
+# step 7 serves them (HOME-MODEL.md §10): devices (a subject package) and scenes (the home's mode), under a director.
+# A dark mode reaches the devices as the world's occurrence on the home, less what the person left out.
+name: scenehome
+capacity: shared/home_map.llp
+interfaces: [iface/home.llp]
+specialists: [devices, scenes]
+direct: director
+planner: scenes
+response: 2
+world: {out: [ask_devices, ask_scenes], in: []}
+person: [ask_devices, ask_scenes]

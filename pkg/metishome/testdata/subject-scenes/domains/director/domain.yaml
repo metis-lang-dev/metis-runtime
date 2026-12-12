@@ -1,0 +1,6 @@
+display: the director
+line: "the director: the person's intents to the cards"
+voice: line
+program: director.llp
+host: nina_world.host:director
+clock: {beats: 1}

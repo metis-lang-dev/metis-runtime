@@ -1,0 +1,18 @@
+# The home's devices, whatever home it is (nina-narratives methodology/HOME-MODEL.md §10 step 7): her member for
+# the devices her providers found. Its host is the subject host (metis-runtime pkg/metishome/subject.go: subject.yaml
+# beside the program): a call's target is a selection the semantic world resolves, a fired deed's orders go to each
+# device's provider.
+display: the home's devices
+host: nina_world.host:devices   # the SITL's world host (sitl/nina_world); the Go runtime serves it as a subject package
+line: "the home's devices: lights and the rest, by name, room, floor or the whole home: on and off, a level, a mode, open and shut, play and pause"
+voice: line
+program: devices.llp
+intent: {spec: intent.yaml}
+clock: {beats: 1, period: 1}
+# the frame: the semantic world's beliefs about the beat's subject, over closed vocabularies (metis-worlds
+# libs/semantic-world/go DESIGN.md §11). any: more than none; settled: all of them; a level's threshold lies inside 0..1
+beliefs: {scope_b: {port: subject_scope, one: S}, can_b: {port: subject_can}, reach_b: {port: subject_reach}, fits_b: {port: subject_fits}, so_b: {port: subject_so}, is_b: {port: subject_is}, marked_b: {port: subject_marked}, climate_b: {port: subject_climate}}
+levels: {scope: {from: {belief: subject_scope}, at: [0.5], names: ["no", "yes"]}, able: {from: {belief: subject_can}, at: [0.000000001], names: [none, any]}, reach: {from: {belief: subject_reach}, at: [0.000000001], names: [none, any]}, fits: {from: {belief: subject_fits}, at: [0.000000001], names: [none, any]}, settled: {from: {belief: subject_so}, at: [0.999999999], names: ["no", "yes"]}, is: {from: {belief: subject_is}, at: [0.000000001], names: [none, any]}, marked: {from: {belief: subject_marked}, at: [0.000000001], names: [none, any]}, climate: {from: {belief: subject_climate}, at: [0.5], names: ["no", "yes"]}}
+# the rules the carrier acts on: each is a deed on the subject (subject.yaml)
+commands: [go, vacant_off, mode_off, welcome, taken_back]
+shared: {ask_devices: in}
