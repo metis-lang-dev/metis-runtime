@@ -77,14 +77,26 @@ func (h *HomeSem) Settle() semhome.Out {
 	h.mu.Lock()
 	h.beat = out
 	h.gen++
+	h.mu.Unlock()
+	if h.Apply != nil { // the embedding writes the world: it sees every settle's outputs, and says them (Heard)
+		return out
+	}
+	h.Heard(out.Occurred)
+	return out
+}
+
+// Heard hands what the world said happened to those that listen (OnOccurred). The world's own writer calls it
+// for every settle: Settle itself when the host is that writer; the embedding (Apply set) for every settle it
+// applies, its own and the providers' (Nina's log: World.OnOut).
+func (h *HomeSem) Heard(occurred []semhome.Occurrence) {
+	h.mu.Lock()
 	heard := append([]func(semhome.Occurrence){}, h.heard...)
 	h.mu.Unlock()
-	for _, o := range out.Occurred {
+	for _, o := range occurred {
 		for _, f := range heard {
 			f(o)
 		}
 	}
-	return out
 }
 
 // OnOccurred: what the world sees happen at a settle (a room vacated, cold; a device lost; someone else's change),

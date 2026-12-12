@@ -65,11 +65,18 @@ func (h *house) took() []string {
 // the world's frame of it, the deed's orders go to the provider, what was left is said; what the world sees happen
 // is brought to the rules with its subject.
 func TestASubjectPackageServesTheDiscoveredHome(t *testing.T) {
+	t.Run("the world's writer", func(t *testing.T) { subjectHome(t, false) })
+	// an embedding that writes the world (Nina's log): it applies every event, and hands each settle's occurrences in
+	t.Run("an embedding's log", func(t *testing.T) { subjectHome(t, true) })
+}
+
+func subjectHome(t *testing.T, logged bool) {
 	t.Setenv("METIS_HOME_HA", "")
 	root := filepath.Join(t.TempDir(), "home")
 	if out, err := exec.Command("cp", "-r", "testdata/subject", root).CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
+	var err error
 	m, err := semhome.LoadMap(filepath.Join(root, "world", "home.map.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -85,7 +92,21 @@ func TestASubjectPackageServesTheDiscoveredHome(t *testing.T) {
 	hs.read("binary_sensor.kitchen_presence", "on")
 	var mu sync.Mutex
 	var said []string
-	s, err := Open(Options{Root: root, Packages: []string{"home"}, Records: "off", Sem: w, Device: &fakeDevice{}, Carrier: hs,
+	var s *Service
+	var apply func(semhome.Event) (semhome.Out, error)
+	if logged {
+		var logMu sync.Mutex
+		apply = func(ev semhome.Event) (semhome.Out, error) {
+			logMu.Lock()
+			out, err := w.Apply(ev)
+			logMu.Unlock()
+			if ev.Kind == "settle" && s != nil {
+				s.Occurred(out.Occurred)
+			}
+			return out, err
+		}
+	}
+	s, err = Open(Options{Root: root, Packages: []string{"home"}, Records: "off", Sem: w, Apply: apply, Device: &fakeDevice{}, Carrier: hs,
 		OnReasoning: func(r Reasoning) {
 			mu.Lock()
 			said = append(said, r.Line)

@@ -302,6 +302,20 @@ func (s *subject) told(id string) (text string, none bool) {
 	return d.text, d.failed > 0 && d.carried == 0
 }
 
+// Occurred: what the world said happened at a settle the embedding applied (with Options.Apply the embedding is
+// the world's writer: it hands each settle's Out.Occurred here, its own settles and its providers'). A subject
+// package that takes an occurrence brings it to its rules.
+func (s *Service) Occurred(occurred []semhome.Occurrence) {
+	if len(occurred) == 0 {
+		return
+	}
+	if w, err := s.proc.Shared().Home(); err == nil {
+		if sem, ok := w.Back.(*host.HomeSem); ok {
+			sem.Heard(occurred)
+		}
+	}
+}
+
 // subjectHost is a subject's Host for its package (hosts.go hosted wraps it).
 type subjectHost struct{ *subject }
 
