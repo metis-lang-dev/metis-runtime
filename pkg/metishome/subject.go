@@ -242,6 +242,7 @@ func (s *subject) OnEvent(name string, args []string, payload map[string]any) {
 	var failed, unreached []string
 	for _, o := range orders {
 		if s.carry == nil || s.carry.Carry(o) != nil {
+			sem.Refused(o.ID, o.Var) // not carried: the world's prediction taken back
 			failed = append(failed, o.Act)
 			unreached = append(unreached, strings.ReplaceAll(o.Handle, "_", " "))
 		}

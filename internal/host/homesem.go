@@ -184,10 +184,23 @@ func (h *HomeSem) Do(kind, role, op string, value any) bool {
 	e := h.W.W.Entries[role]
 	absent := e == nil || e.Attrs["absent"] != ""
 	h.W.W.Unlock()
-	if name != "" && val != "" && !absent {
+	predicted := name != "" && val != "" && !absent
+	if predicted {
 		h.apply(semhome.Event{At: h.Now(), Kind: "command", ID: role, Var: name, Value: val})
 	}
-	return h.HA.Do(kind, role, op, value)
+	ok := h.HA.Do(kind, role, op, value)
+	if !ok && predicted { // its provider did not take it: nothing happened (Pascal, 2026-12-12: Tuya's cloud refused)
+		h.Refused(role, name)
+	}
+	return ok
+}
+
+// Refused takes back the command waiting on ID's VAR: its provider did not take it, so the variable is as it was
+// before the command (the world's refused event).
+func (h *HomeSem) Refused(id, variable string) {
+	if id != "" && variable != "" {
+		h.apply(semhome.Event{At: h.Now(), Kind: "refused", ID: id, Var: variable})
+	}
 }
 
 func (h *HomeSem) IR(_, _ string) bool { return false } // not yet wired

@@ -148,6 +148,11 @@ func subjectHome(t *testing.T, logged bool) {
 	if o.Status != "failed" || !strings.Contains(o.Text, "Not reached: living room light.") || !slices.Equal(hs.took(), []string{"turn_on light.living"}) {
 		t.Fatalf("a provider that refuses: %+v", o)
 	}
+	// the refused order taken back: asked again, it is tried again, not "already so" (Pascal, 2026-12-12)
+	o = call(map[string]any{"intent": "ON", "device": "living room light"})
+	if o.Status != "failed" || !slices.Equal(hs.took(), []string{"turn_on light.living"}) {
+		t.Fatalf("asked again after a refusal: %+v", o)
+	}
 	hs.refuse["light.living"] = false
 
 	// someone turns the living room light on themselves, then it stops answering: the world says so at a settle,
