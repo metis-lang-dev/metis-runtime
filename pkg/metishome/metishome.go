@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -527,13 +528,25 @@ func (s *Service) reply(r map[string]any) {
 		kind, _ := r["kind"].(string)
 		status, _ := r["status"].(string)
 		text, _ := r["text"].(string)
+		id, _ := r["id"].(string)
+		if sub := s.subject[d]; sub != nil && kind == "result" && final[status] && id != "" {
+			// a subject package's call: what its deed left and what no provider took are the outcome's, and so is
+			// the line told of it (her voice and her log hear the failure, not the rule's "I do it")
+			left, none := sub.told(id)
+			if none && status == "done" {
+				status, text = "failed", left // the rules said done; no provider took any of its orders
+			} else if left != "" {
+				text = strings.TrimSpace(text + " " + left)
+			}
+			r = maps.Clone(r)
+			r["status"], r["text"] = status, text
+		}
 		if line := ReasoningLine(r); line != "" {
 			s.tell(Reasoning{Domain: d, Kind: kind, Status: status, Text: text, Line: line, Reply: r})
 		}
 		if kind == "surprise" && s.o.OnSurprise != nil {
 			go s.o.OnSurprise(d, r)
 		}
-		id, _ := r["id"].(string)
 		ch, ok := s.pending[id]
 		if !ok {
 			return
@@ -546,15 +559,6 @@ func (s *Service) reply(r map[string]any) {
 			s.ended(id, "", o)
 		case kind == "result" && final[status]:
 			o := Outcome{status, text}
-			if sub := s.subject[d]; sub != nil {
-				left, none := sub.told(id)
-				if none && o.Status == "done" {
-					o.Status = "failed" // the rules said done; no provider took any of its orders
-				}
-				if left != "" {
-					o.Text = strings.TrimSpace(o.Text + " " + left)
-				}
-			}
 			ref, _ := r["ref"].(map[string]any)
 			rule, _ := ref["event"].(string)
 			ch <- o

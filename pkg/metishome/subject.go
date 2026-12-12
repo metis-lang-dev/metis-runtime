@@ -261,7 +261,7 @@ func (s *subject) OnEvent(name string, args []string, payload map[string]any) {
 		d.failed += len(unreached)
 		var parts []string
 		if len(unreached) > 0 {
-			parts = append(parts, "Not reached: "+strings.Join(unreached, ", ")+".")
+			parts = append(parts, "Not reached: "+strings.Join(unreached, ", ")+". The provider did not take it.")
 		}
 		if len(m.left) > 0 {
 			parts = append(parts, leftText(m.left))

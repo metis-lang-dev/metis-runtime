@@ -148,6 +148,16 @@ func subjectHome(t *testing.T, logged bool) {
 	if o.Status != "failed" || !strings.Contains(o.Text, "Not reached: living room light.") || !slices.Equal(hs.took(), []string{"turn_on light.living"}) {
 		t.Fatalf("a provider that refuses: %+v", o)
 	}
+	// the failure is what is told of the call too, not the rule's "I do it" (her voice and her log hear it: nina-live)
+	if strings.HasPrefix(o.Text, "I do it") {
+		t.Fatalf("a failed call says it was done: %q", o.Text)
+	}
+	mu.Lock()
+	toldFailed := slices.ContainsFunc(said, func(l string) bool { return strings.Contains(l, "Not reached: living room light.") })
+	mu.Unlock()
+	if !toldFailed {
+		t.Fatalf("the failure was not told: %q", said)
+	}
 	// the refused order taken back: asked again, it is tried again, not "already so" (Pascal, 2026-12-12)
 	o = call(map[string]any{"intent": "ON", "device": "living room light"})
 	if o.Status != "failed" || !slices.Equal(hs.took(), []string{"turn_on light.living"}) {
