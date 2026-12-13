@@ -954,14 +954,25 @@ type PassHost struct {
 var DirectorWeights = map[string]rt.WeightFunc{
 	"w_remedy": func([]string, rt.Counts) float64 { return 1 },
 	"w_attend": func(args []string, _ rt.Counts) float64 {
+		class, draw := "", ""
 		if len(args) > 1 {
-			if w, ok := AttendBase[args[1]]; ok {
+			class, draw = args[0], args[1]
+		}
+		if f := AttendWeight; f != nil {
+			if w, ok := f(class, draw); ok {
 				return w
 			}
+		}
+		if w, ok := AttendBase[draw]; ok {
+			return w
 		}
 		return 0.5
 	},
 }
+
+// AttendWeight: her host's w_attend (a plugin's weight for a class and a draw, as the person's preferences set it);
+// ok false, or nil: AttendBase's. Set once, before a director is loaded.
+var AttendWeight func(class, draw string) (float64, bool)
 
 // AttendBase: w_attend's base, by how a thing was drawn (ontology/attention's draw).
 var AttendBase = map[string]float64{"rang": 0.9, "touched": 0.8, "named": 0.8, "told": 0.3, "shown": 0.3}
