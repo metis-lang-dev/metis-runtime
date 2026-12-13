@@ -946,9 +946,25 @@ type PassHost struct {
 // of the ways of helping with a cause is taken. Its base is flat, every way equally likely, as nina-narratives'
 // ontology/weights.py binds it for the SITL; a deployment may replace it (a notched overlay). A port not here is
 // refused at load, as any unbound port is.
+//
+// An ontology with attention declares w_attend(class, draw) too: which of two things drawn to a person's attention is
+// before them. Its base weighs by how it was drawn only (nina-narratives ontology/weights.py, a design base, not a
+// measurement): what calls by itself, a person's touch or word, what she said or showed herself. Her host replaces it
+// with each plugin's weight as the person's preferences set it.
 var DirectorWeights = map[string]rt.WeightFunc{
 	"w_remedy": func([]string, rt.Counts) float64 { return 1 },
+	"w_attend": func(args []string, _ rt.Counts) float64 {
+		if len(args) > 1 {
+			if w, ok := AttendBase[args[1]]; ok {
+				return w
+			}
+		}
+		return 0.5
+	},
 }
+
+// AttendBase: w_attend's base, by how a thing was drawn (ontology/attention's draw).
+var AttendBase = map[string]float64{"rang": 0.9, "touched": 0.8, "named": 0.8, "told": 0.3, "shown": 0.3}
 
 // Weights: the director's ports (rt.Weighted).
 func (h *PassHost) Weights() map[string]rt.WeightFunc { return h.W }
