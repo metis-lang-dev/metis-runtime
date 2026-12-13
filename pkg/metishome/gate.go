@@ -143,6 +143,12 @@ type FiredAsker func(owns, keep func(atom string) bool, fired func([]dagent.Trac
 
 // FiredAttacher is a DirectorGate that takes the fired rules too: the service attaches it with AttachFired, in place
 // of Attach.
+// Sentencer is a DirectorGate that takes the director's sentence of a rule by name (dagent Agent.Sentence): the
+// service gives it with Sentences when it attaches it, so a host says a conclusion it kept from its rule.
+type Sentencer interface {
+	Sentences(func(rule string) string)
+}
+
 type FiredAttacher interface {
 	AttachFired(FiredAsker)
 }

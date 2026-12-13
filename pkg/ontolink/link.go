@@ -221,6 +221,9 @@ type Link struct {
 	// unbound, its probability, what it took and left), when the director can say them (a FiredDirector): her host's
 	// narration of what her rules concluded, said in the step that asked (no narrator's call). nil: not asked for.
 	Fired func(f Frame, cause string, fired []Fired)
+	// Sentence: the director's %% sentence of a rule, by its name or a ground name, its slots not bound ("" none):
+	// a host that keeps what a rule concluded keeps the rule and says it with this (Gate.Sentences sets it).
+	Sentence func(rule string) string
 	// Propose: the model's turn on a question the ontology left open: a deed on a class, or nothing
 	Propose func(Note) (deed, class string, ok bool)
 	Now     func() time.Time

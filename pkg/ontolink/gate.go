@@ -89,6 +89,9 @@ func (g *Gate) AttachFired(ask metishome.FiredAsker) {
 	g.L.D = attached{fired: ask, owns: g.owns}
 }
 
+// Sentences: the director's sentence of a rule, by name, to the link (metishome Sentencer).
+func (g *Gate) Sentences(s func(rule string) string) { g.L.Sentence = s }
+
 func (g *Gate) owns(atom string) bool {
 	n, _, _ := strings.Cut(atom, "(")
 	return g.L.T.Preds[n]

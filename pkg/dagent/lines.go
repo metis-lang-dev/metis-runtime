@@ -57,6 +57,20 @@ func BindLine(doc, rule string, display func(string) string) string {
 
 // FiredSince are the rules the agent's shell fired since its row n, in order (a line put in is none): each ground, its
 // %% sentence unbound and bound by the replier's display, its probability, what it took and left.
+// Sentence is a rule's %% sentence, its slots not bound ("" none): by the rule's name or a ground name of it
+// (local[Q=freshness,...]). One sentence per rule, from the program's docs: a host that keeps what a rule concluded
+// keeps the rule, and binds its sentence when it says it (BindLine).
+func (a *Agent) Sentence(name string) string {
+	if a == nil || a.Replier == nil {
+		return ""
+	}
+	rule, base := ruleBase(name)
+	if doc, ok := a.Replier.Docs[base]; ok {
+		return doc
+	}
+	return a.Replier.Docs[rule]
+}
+
 func (a *Agent) FiredSince(n int) []TraceRow {
 	if a == nil || a.Sh == nil || n < 0 || n > len(a.Sh.Rows) {
 		return nil

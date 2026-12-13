@@ -206,6 +206,9 @@ func Open(o Options) (*Service, error) {
 		} else {
 			dg.Attach(s.question)
 		}
+		if sg, ok := dg.(Sentencer); ok {
+			sg.Sentences(s.sentence)
+		}
 	}
 	return s, nil
 }

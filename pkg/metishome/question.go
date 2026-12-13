@@ -39,6 +39,14 @@ func (s *Service) questionFired(owns, keep func(atom string) bool, fired func([]
 	return s.tick.Question(atoms, dagent.Asked{Owns: owns, Keep: keep, Fired: fired})
 }
 
+// sentence: the running director's sentence of a rule, by its name or a ground name ("" none).
+func (s *Service) sentence(rule string) string {
+	if s.tick == nil || s.tick.Dir == nil {
+		return ""
+	}
+	return s.tick.D.Agents[s.tick.Dir.Name].Sentence(rule)
+}
+
 // directorRules are the running director's ground rules, by name.
 func (s *Service) directorRules() ([]string, error) {
 	if s.tick == nil || s.tick.Dir == nil {
