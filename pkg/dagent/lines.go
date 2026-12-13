@@ -44,3 +44,44 @@ func bindLine(doc, name string, display func(string) string) (string, []string) 
 	})
 	return out, used
 }
+
+// BindLine is a %% sentence with its {K} slots filled from a ground rule's bindings (name[K=v,…]), each value as
+// display says it (nil: in words); a slot the rule does not bind stays as it is.
+func BindLine(doc, rule string, display func(string) string) string {
+	if display == nil {
+		display = words
+	}
+	line, _ := bindLine(doc, rule, display)
+	return line
+}
+
+// FiredSince are the rules the agent's shell fired since its row n, in order (a line put in is none): each ground, its
+// %% sentence unbound and bound by the replier's display, its probability, what it took and left.
+func (a *Agent) FiredSince(n int) []TraceRow {
+	if a == nil || a.Sh == nil || n < 0 || n > len(a.Sh.Rows) {
+		return nil
+	}
+	var out []TraceRow
+	for _, r := range a.Sh.Rows[n:] {
+		if r.Kind == "exo" {
+			continue
+		}
+		row := TraceRow{Kind: r.Kind, Rule: r.Ev.Name, P: r.Ev.P}
+		if a.Sh.P != nil {
+			row.Doc = a.Sh.P.Doc(r.Ev.Index).Line
+		}
+		if a.Replier != nil {
+			row.Line, _ = a.Replier.Line(r.Ev.Name)
+		} else {
+			row.Line = BindLine(row.Doc, r.Ev.Name, nil)
+		}
+		for _, c := range r.Ev.Consume {
+			row.Consume = append(row.Consume, c.Atom)
+		}
+		for _, c := range r.Ev.Produce {
+			row.Produce = append(row.Produce, c.Atom)
+		}
+		out = append(out, row)
+	}
+	return out
+}

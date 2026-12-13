@@ -201,7 +201,11 @@ func Open(o Options) (*Service, error) {
 		s.o.Gate, dg, own = g, g, true
 	}
 	if own {
-		dg.Attach(s.question)
+		if fa, ok := dg.(FiredAttacher); ok { // the rules a question fires, for its host's narration
+			fa.AttachFired(s.questionFired)
+		} else {
+			dg.Attach(s.question)
+		}
 	}
 	return s, nil
 }

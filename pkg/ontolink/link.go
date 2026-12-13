@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	"github.com/metis-lang-dev/metis-runtime/pkg/portlink"
 )
@@ -38,16 +39,44 @@ type Director interface {
 // MemberDirector is the director as a member on its own runtime (a test, or a host with no tick).
 type MemberDirector struct{ M *portlink.Member }
 
+// Fired is one rule a director's question fired (dagent.TraceRow): Rule ground (name[K=v,…]), Doc its %% sentence,
+// Line that sentence bound, P its probability in its tier, Consume and Produce what it took and left.
+type Fired = dagent.TraceRow
+
+// FiredDirector is a Director that also says the rules a question fired, in order.
+type FiredDirector interface {
+	Director
+	QuestionFired(atoms ...string) ([]string, []Fired, error)
+}
+
 func keeps(atom string) bool { return strings.HasPrefix(atom, "going(") }
 
 func (d MemberDirector) Question(atoms ...string) ([]string, error) {
+	out, _, err := d.QuestionFired(atoms...)
+	return out, err
+}
+
+// QuestionFired is Question, with the rules its beat fired.
+func (d MemberDirector) QuestionFired(atoms ...string) ([]string, []Fired, error) {
 	before, err := d.M.Counts()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	_, after, err := d.M.Beat(atoms...)
+	evs, after, err := d.M.BeatEvents(atoms...)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	var fired []Fired
+	for _, ev := range evs {
+		f := Fired{Kind: ev.Kind, Rule: ev.Name, P: ev.P, Doc: d.M.P.Doc(ev.Index).Line}
+		f.Line = dagent.BindLine(f.Doc, ev.Name, nil)
+		for _, c := range ev.Consume {
+			f.Consume = append(f.Consume, c.Atom)
+		}
+		for _, c := range ev.Produce {
+			f.Produce = append(f.Produce, c.Atom)
+		}
+		fired = append(fired, f)
 	}
 	var left, take []string
 	for a, n := range after {
@@ -61,11 +90,11 @@ func (d MemberDirector) Question(atoms ...string) ([]string, error) {
 			lines[i] = fmt.Sprintf("-%s %d", a, after[a]-before[a])
 		}
 		if _, err := d.M.P.Do(lines...); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	sortStrings(left)
-	return left, nil
+	return left, fired, nil
 }
 
 // Outcome is a request's answer.
@@ -188,6 +217,10 @@ type Link struct {
 	// Considered: what an edge told by Consider concluded when it was told late (owed: the director was busy, or
 	// something was owed before it): its host's to say, as Consider's answer is. nil: journaled only.
 	Considered func(f Frame, cause string, out []string)
+	// Fired takes the rules each question to the director fired, in order (each ground, its %% sentence bound and
+	// unbound, its probability, what it took and left), when the director can say them (a FiredDirector): her host's
+	// narration of what her rules concluded, said in the step that asked (no narrator's call). nil: not asked for.
+	Fired func(f Frame, cause string, fired []Fired)
 	// Propose: the model's turn on a question the ontology left open: a deed on a class, or nothing
 	Propose func(Note) (deed, class string, ok bool)
 	Now     func() time.Time
@@ -264,7 +297,14 @@ func (l *Link) question(f Frame, cause string, atoms ...string) ([]string, error
 		in = append(in, l.World(f)...)
 	}
 	l.log("link", "director", strings.Join(atoms, " "), cause)
-	out, err := l.D.Question(in...)
+	var out []string
+	var fired []Fired
+	var err error
+	if fd, ok := l.D.(FiredDirector); ok && l.Fired != nil {
+		out, fired, err = fd.QuestionFired(in...)
+	} else {
+		out, err = l.D.Question(in...)
+	}
 	if errors.Is(err, ErrDirectorBusy) {
 		l.log("director", "link", "busy: not asked", cause)
 		return nil, ErrDirectorBusy
@@ -280,6 +320,9 @@ func (l *Link) question(f Frame, cause string, atoms ...string) ([]string, error
 		}
 	}
 	l.log("director", "link", strings.Join(said, " "), cause)
+	if l.Fired != nil && len(fired) > 0 {
+		l.Fired(f, cause, fired)
+	}
 	return out, nil
 }
 

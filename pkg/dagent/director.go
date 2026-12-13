@@ -188,6 +188,11 @@ type TraceRow struct {
 	Line    string // its rule's line ("" none)
 	Consume []string
 	Produce []string
+	// a question's rows (Asked.Fired) carry the rule as well: for its host to narrate what the rules concluded, in
+	// the same step (no narrator's call). A trace reply's rows leave them empty.
+	Rule string  // the ground rule, name[K=v,…]
+	Doc  string  // its %% sentence, its slots not yet bound ("" none)
+	P    float64 // its probability in its tier
 }
 
 // DirectorOps is the agent, as the director's effects reach it (the service, or a test's fake).

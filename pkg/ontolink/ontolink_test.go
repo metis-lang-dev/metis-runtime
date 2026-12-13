@@ -757,3 +757,46 @@ func TestADraftSaidAsARemarkIsLeft(t *testing.T) {
 		t.Errorf("CONTROL: a read was refused: %+v %+v", o, tk)
 	}
 }
+
+// A question's fired rules reach her host (Link.Fired), in order, each ground with its %% sentence bound and unbound
+// and its probability: what her host narrates in the step that asked, with no narrator's call. The rule that left a
+// conclusion is among them. CONTROLS: without the hook nothing is collected and the answer is the same; a sentence
+// bound has no slot left.
+func TestAQuestionsFiredRulesReachItsHost(t *testing.T) {
+	r := newRig(t)
+	r.readings = []string{"at(cooking,here)"}
+	var got [][]Fired
+	var causes []string
+	r.Fired = func(_ Frame, cause string, fired []Fired) { got = append(got, fired); causes = append(causes, cause) }
+	out, err := r.Consider(Frame{"room": "kitchen"}, "became(freshness,here,low)")
+	if err != nil || !has(out, "propose(begin,airing)") {
+		t.Fatalf("considered: %v %v", out, err)
+	}
+	if len(got) != 1 || len(got[0]) == 0 || causes[0] != "the world" {
+		t.Fatalf("fired: %d questions %v", len(got), causes)
+	}
+	made := false
+	for _, f := range got[0] {
+		if f.Rule == "" || !strings.Contains(f.Rule, "[") && f.Doc != "" && strings.Contains(f.Doc, "{") {
+			t.Errorf("a row without its ground rule: %+v", f)
+		}
+		if f.Doc != "" && (f.Line == "" || strings.Contains(f.Line, "{")) {
+			t.Errorf("CONTROL: its sentence not bound: %q from %q (%s)", f.Line, f.Doc, f.Rule)
+		}
+		if f.P <= 0 {
+			t.Errorf("no probability: %+v", f)
+		}
+		for _, p := range f.Produce {
+			made = made || p == "propose(begin,airing)" && f.Line != ""
+		}
+	}
+	if !made {
+		t.Errorf("the rule that proposed the airing, said, is not among them: %+v", got[0])
+	}
+	r2 := newRig(t)
+	r2.readings = []string{"at(cooking,here)"}
+	out2, err := r2.Consider(Frame{"room": "kitchen"}, "became(freshness,here,low)")
+	if err != nil || strings.Join(out2, " ") != strings.Join(out, " ") {
+		t.Errorf("CONTROL: without the hook the answer differs: %v %v", out2, err)
+	}
+}

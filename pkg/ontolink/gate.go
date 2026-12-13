@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 )
 
@@ -56,17 +57,41 @@ func NewGate(l *Link) (*Gate, error) {
 }
 
 type attached struct {
-	ask  metishome.Asker
-	owns func(string) bool
+	ask   metishome.Asker
+	fired metishome.FiredAsker // in place of ask, when the service gives it
+	owns  func(string) bool
 }
 
-func (a attached) Question(atoms ...string) ([]string, error) { return a.ask(a.owns, keeps, atoms...) }
+func (a attached) Question(atoms ...string) ([]string, error) {
+	if a.fired != nil {
+		return a.fired(a.owns, keeps, nil, atoms...)
+	}
+	return a.ask(a.owns, keeps, atoms...)
+}
+
+// QuestionFired: Question, with the rules its beat fired (a FiredDirector).
+func (a attached) QuestionFired(atoms ...string) ([]string, []Fired, error) {
+	if a.fired == nil {
+		out, err := a.ask(a.owns, keeps, atoms...)
+		return out, nil, err
+	}
+	var fired []Fired
+	out, err := a.fired(a.owns, keeps, func(rows []dagent.TraceRow) { fired = rows }, atoms...)
+	return out, fired, err
+}
 
 func (g *Gate) Attach(ask metishome.Asker) {
-	g.L.D = attached{ask, func(atom string) bool {
-		n, _, _ := strings.Cut(atom, "(")
-		return g.L.T.Preds[n]
-	}}
+	g.L.D = attached{ask: ask, owns: g.owns}
+}
+
+// AttachFired: Attach, the director's questions saying the rules they fired too (metishome FiredAttacher).
+func (g *Gate) AttachFired(ask metishome.FiredAsker) {
+	g.L.D = attached{fired: ask, owns: g.owns}
+}
+
+func (g *Gate) owns(atom string) bool {
+	n, _, _ := strings.Cut(atom, "(")
+	return g.L.T.Preds[n]
 }
 
 // Beat tells the director what it is owed, and closes a sent act no reading has shown in metishome.GateWait: not as

@@ -31,6 +31,14 @@ func (s *Service) question(owns, keep func(atom string) bool, atoms ...string) (
 	return s.tick.Question(atoms, dagent.Asked{Owns: owns, Keep: keep})
 }
 
+// questionFired: question, the rules it fired told to fired (a FiredAttacher's FiredAsker).
+func (s *Service) questionFired(owns, keep func(atom string) bool, fired func([]dagent.TraceRow), atoms ...string) ([]string, error) {
+	if s.tick == nil {
+		return nil, ErrDirectorFailed
+	}
+	return s.tick.Question(atoms, dagent.Asked{Owns: owns, Keep: keep, Fired: fired})
+}
+
 // directorRules are the running director's ground rules, by name.
 func (s *Service) directorRules() ([]string, error) {
 	if s.tick == nil || s.tick.Dir == nil {

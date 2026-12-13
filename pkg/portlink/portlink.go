@@ -71,6 +71,15 @@ func (m *Member) Counts() (map[string]int, error) {
 // Beat asserts the atoms, steps the rules to quiescence, and gives the rules fired and the state after. A beat that
 // does not settle in 64 steps is an error.
 func (m *Member) Beat(atoms ...string) (fired []string, state map[string]int, err error) {
+	evs, state, err := m.BeatEvents(atoms...)
+	for _, ev := range evs {
+		fired = append(fired, strings.SplitN(ev.Name, "[", 2)[0])
+	}
+	return fired, state, err
+}
+
+// BeatEvents is Beat, the clauses fired as the runtime's events (ground, in order).
+func (m *Member) BeatEvents(atoms ...string) (fired []rt.Event, state map[string]int, err error) {
 	snap, serr := m.P.Snapshot()
 	if serr != nil {
 		return nil, nil, fmt.Errorf("%s: %w", m.Name, serr)
@@ -100,7 +109,7 @@ func (m *Member) Beat(atoms ...string) (fired []string, state map[string]int, er
 			break
 		}
 		if ev.Kind == "clause" {
-			fired = append(fired, strings.SplitN(ev.Name, "[", 2)[0])
+			fired = append(fired, ev)
 		}
 		if i == 64 {
 			return nil, nil, fmt.Errorf("%s: no quiescence after 64 steps", m.Name)

@@ -23,6 +23,9 @@ var ErrDirectorFailed = errors.New("the director failed")
 // never touched), Keep those of them that are the rules' memory.
 type Asked struct {
 	Owns, Keep func(atom string) bool
+	// Fired (nil: not asked for) is told the rules the question's beat fired, in order (Agent.FiredSince), when it
+	// answered: the base of her host's narration of what the rules concluded.
+	Fired func([]TraceRow)
 }
 
 func (t *Tick) directorCounts(a *Agent) map[string]int {
@@ -148,7 +151,9 @@ func (t *Tick) Question(atoms []string, of Asked) (left []string, err error) {
 	for i, x := range atoms {
 		lines[i] = "+" + x
 	}
+	n0 := len(a.Sh.Rows)
 	rows, err := t.askBeat(name, a, lines)
+	fired := a.FiredSince(n0) // the question's own beat: not the beat that takes its atoms away again
 	if err != nil {
 		// a question the rules cannot take (an atom they do not know) is refused whole; no more are asked only when it
 		// cannot be seen that nothing of it stayed
@@ -203,6 +208,9 @@ func (t *Tick) Question(atoms []string, of Asked) (left []string, err error) {
 		why = "its beat routed"
 		t.Dir.Absorb(rows)
 		return nil, ErrDirectorBusy
+	}
+	if of.Fired != nil {
+		of.Fired(fired)
 	}
 	return left, nil
 }

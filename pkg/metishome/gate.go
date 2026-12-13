@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"sort"
 	"time"
+
+	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
 )
 
 // The gate is the ontology's part of a call: the persona's director in its own image, beside the packages' rules
@@ -134,6 +136,16 @@ type Gate interface {
 // Asker puts a question to the composition's own director (Service.Question, for a gate: the service's lock is held,
 // so it may be used only within Ask, Done and Beat).
 type Asker func(owns, keep func(atom string) bool, atoms ...string) ([]string, error)
+
+// FiredAsker is an Asker that also tells fired the rules the question fired (dagent.TraceRow: each ground, its %%
+// sentence, its probability), for the asker's host to narrate what they concluded in the step that asked.
+type FiredAsker func(owns, keep func(atom string) bool, fired func([]dagent.TraceRow), atoms ...string) ([]string, error)
+
+// FiredAttacher is a DirectorGate that takes the fired rules too: the service attaches it with AttachFired, in place
+// of Attach.
+type FiredAttacher interface {
+	AttachFired(FiredAsker)
+}
 
 // DirectorGate is a gate on the composition's own director. Attach gives it the director, once, before any call. Beat
 // is called after every beat's routing, before the requests that wait are asked again: what it could not tell the
