@@ -75,10 +75,13 @@ func TablesOf(rules []string, ontology string) (*Tables, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, m := range regexp.MustCompile(`is_a\((\w+), (\w+)\)`).FindAllStringSubmatch(string(raw), -1) {
-		t.Above[m[1]] = m[2]
+	for _, m := range regexp.MustCompile(`(?:sub_class|is_a)\((\w+), *(\w+)\)`).FindAllStringSubmatch(string(raw), -1) {
+		t.Above[m[1]] = m[2] // sub_class: the united vocabulary's name (nina-narratives, 2026-12-14); is_a: before it
 	}
+	// her units, at the root or one group down (behavior/agency, policy/security: nina-narratives ontology/units.py)
 	fs, _ := filepath.Glob(filepath.Join(ontology, "*", "*.llp"))
+	deeper, _ := filepath.Glob(filepath.Join(ontology, "*", "*", "*.llp"))
+	fs = append(fs, deeper...)
 	for _, f := range fs {
 		if raw, err := os.ReadFile(f); err == nil {
 			for _, m := range regexp.MustCompile(`(?m)^pred (\w+)`).FindAllStringSubmatch(string(raw), -1) {

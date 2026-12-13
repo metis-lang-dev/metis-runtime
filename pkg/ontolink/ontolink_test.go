@@ -189,6 +189,10 @@ func TestTheTablesAreTheImages(t *testing.T) {
 	if !r.T.Binds["broad"] || !r.T.Hints["related"] || !r.T.within("cooking", "procedure") || r.T.within("door", "opening") {
 		t.Errorf("matches and the tree: %v %v", r.T.Binds, r.T.Hints)
 	}
+	// her units' preds, wherever a unit stands (the root, or a group: behavior/pursuit, policy/security)
+	if !r.T.Preds["pursuing"] || !r.T.Preds["ask_person"] {
+		t.Errorf("her units' preds: pursuing %v ask_person %v", r.T.Preds["pursuing"], r.T.Preds["ask_person"])
+	}
 }
 
 func TestHerSkillsAreDeedsOnClasses(t *testing.T) {
