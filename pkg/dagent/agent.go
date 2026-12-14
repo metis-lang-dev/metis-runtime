@@ -216,13 +216,16 @@ func NewAgent(d Domain, seed uint64, caseName string) (*Agent, error) {
 	if a.Host != nil {
 		sh := a.Sh
 		a.Host.LastConsume = func() []string {
-			var out []string
 			if n := len(sh.Rows); n > 0 {
-				for _, c := range sh.Rows[n-1].Ev.Consume {
-					out = append(out, c.Atom)
-				}
+				return atomsOf(sh.Rows[n-1].Ev.Consume)
 			}
-			return out
+			return nil
+		}
+		a.Host.LastProduce = func() []string {
+			if n := len(sh.Rows); n > 0 {
+				return atomsOf(sh.Rows[n-1].Ev.Produce)
+			}
+			return nil
 		}
 	}
 	var cards []SideCard

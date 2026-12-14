@@ -176,9 +176,33 @@ func (s *Shell) Sample() (string, bool, error) {
 	}
 	s.addRow(FiredRow{Kind: ev.Kind, Stage: stage, Ev: ev})
 	if s.Plugin != nil {
-		s.Rows[len(s.Rows)-1].dispatchErr = rt.Deliver(s.Plugin, ev.Name, ev.Args)
+		s.Rows[len(s.Rows)-1].dispatchErr = deliver(s.Plugin, ev)
 	}
 	return ev.Name, true, s.check()
+}
+
+// deliver hands a fired event to a host served with no card of its own (AgentHost does the rest): its conclusion to
+// one that reads it, through the gate of a composition.
+func deliver(h rt.Host, ev rt.Event) error {
+	if g, ok := h.(gatedHost); ok {
+		if !g.allow(ev.Name) {
+			return nil
+		}
+		return deliver(g.Host, ev)
+	}
+	if c, ok := h.(Concluder); ok {
+		c.OnConcluded(ev.Name, ev.Args, atomsOf(ev.Produce), nil)
+		return nil
+	}
+	return rt.Deliver(h, ev.Name, ev.Args)
+}
+
+func atomsOf(cs []rt.Count) []string {
+	out := make([]string, 0, len(cs))
+	for _, c := range cs {
+		out = append(out, c.Atom)
+	}
+	return out
 }
 
 // Tick is one env beat (py _tick): the host's do-lines applied as ONE exo

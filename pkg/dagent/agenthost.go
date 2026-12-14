@@ -42,6 +42,13 @@ type Payloaded interface {
 	OnPayload(name string, args []string, payload map[string]any)
 }
 
+// Concluder is a host that reads what the fired rule concluded, not its name: effects are the atoms the event put
+// down, ground ("engage(jazz,liked)"), a constant of the rule's among them (an event's name and args carry its
+// variables only). It gets OnConcluded instead of OnPayload and OnEvent.
+type Concluder interface {
+	OnConcluded(name string, args, effects []string, payload map[string]any)
+}
+
 // Namer is a host whose handles' names change as it runs (a timer slot is named by what it is
 // for): a line's {T} is its name; false, the card's.
 type Namer interface {
@@ -131,6 +138,8 @@ type AgentHost struct {
 	// LastConsume is set by the domain agent: the consumed atoms of the
 	// fired row OnEvent is called for (py's last_row()[2].consume).
 	LastConsume func() []string
+	// LastProduce: the atoms of the same event's conclusion.
+	LastProduce func() []string
 	// Gate, set by a composition's tick: a command acts only when it allows it (a resource's
 	// holder: gating host); nil, every command acts.
 	Gate func(name string) bool
@@ -344,7 +353,13 @@ func (a *AgentHost) OnEventResult(name string, args []string) error {
 		before[x] = true
 	}
 	var dispatchErr error
-	if p, ok := a.Inner.(Payloaded); ok {
+	if c, ok := a.Inner.(Concluder); ok {
+		var effects []string
+		if a.LastProduce != nil {
+			effects = a.LastProduce()
+		}
+		c.OnConcluded(name, args, effects, payload)
+	} else if p, ok := a.Inner.(Payloaded); ok {
 		p.OnPayload(name, args, payload)
 	} else {
 		dispatchErr = rt.Deliver(a.Inner, name, args)

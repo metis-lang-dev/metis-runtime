@@ -23,6 +23,12 @@ type Host interface {
 	OnEvent(name string, args []string, payload map[string]any)
 }
 
+// Concluder is a Host that reads what the fired rule concluded, in place of OnEvent: effects are the atoms it put
+// down, ground, the rule's own constants among them ("engage(jazz,liked)"), so no host has to know a rule by name.
+type Concluder interface {
+	OnConcluded(name string, effects []string, payload map[string]any)
+}
+
 // Namer is a Host whose handles are named as it runs: a line's {T} is Name(T) when ok.
 type Namer interface {
 	Name(handle string) (string, bool)
@@ -130,6 +136,15 @@ func (x *hosted) Take(id, atom string, payload map[string]any) bool {
 
 func (x *hosted) OnEvent(name string, args []string) { x.h.OnEvent(name, args, nil) }
 func (x *hosted) OnPayload(name string, args []string, payload map[string]any) {
+	x.h.OnEvent(name, args, payload)
+}
+
+// OnConcluded: every fired event comes here (dagent.Concluder); a Host that reads no conclusion gets its OnEvent.
+func (x *hosted) OnConcluded(name string, args, effects []string, payload map[string]any) {
+	if c, ok := x.h.(Concluder); ok {
+		c.OnConcluded(name, effects, payload)
+		return
+	}
 	x.h.OnEvent(name, args, payload)
 }
 func (x *hosted) Observe(map[string]int) map[string]int { return nil }
