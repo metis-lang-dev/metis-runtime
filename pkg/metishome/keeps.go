@@ -155,5 +155,17 @@ func (s *Service) DirectorRestore(kept map[string]int, key string, owns, keep fu
 	return s.tick.Restore(kept, dagent.Asked{Owns: owns, Keep: s.keepOf(keep)})
 }
 
+// DirectorAnew builds the director again from its image, its memory empty: for a host whose kept memory could not be
+// put back (a restore, or questions asked again, that failed), before anything beat. Its host then starts as for a
+// refused key.
+func (s *Service) DirectorAnew() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.tick == nil || s.tick.Dir == nil {
+		return fmt.Errorf("the home has no director (it is not a composition)")
+	}
+	return s.proc.DirectorAnew(s.tick, s.o.Seed, "live")
+}
+
 // ErrKeptRefused: a kept state of another image or another declaration.
 var ErrKeptRefused = errors.New("the director's kept state is another's")

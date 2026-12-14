@@ -159,3 +159,35 @@ func TestAKeptDeclarationIsCheckedAtLoad(t *testing.T) {
 
 // herPackages: packages of her catalog's composition (nina-live catalog/domains has no "lights" any more).
 var herPackages = []string{"devices", "air", "comfort"}
+
+// A director built anew (rules-run-on step 1, nina-controller: a replay that fails at a start must not keep her from
+// starting): its memory is empty, its questions answer again, and once the home has beaten it is not built anew (its
+// loop's own state would no longer be the start's). CONTROL: before it, the director holds what a question kept.
+func TestADirectorIsBuiltAnew(t *testing.T) {
+	o := Options{Composed: true, Packages: herPackages}
+	s, _ := openedWith(t, o, "air", declaring("keeps: [go]\n"))
+	ask := []string{"asker(owner)", "asked(begin,airing)"}
+	if _, err := s.Question(everyAtom, noAtom, ask...); err != nil {
+		t.Fatal(err)
+	}
+	first, _, _ := s.DirectorKept(everyAtom, noAtom)
+	if len(first) == 0 {
+		t.Fatal("CONTROL: the question kept nothing")
+	}
+	if err := s.DirectorAnew(); err != nil {
+		t.Fatal(err)
+	}
+	if got, _, _ := s.DirectorKept(everyAtom, noAtom); len(got) != 0 {
+		t.Errorf("built anew, it still holds %v", got)
+	}
+	if _, err := s.Question(everyAtom, noAtom, ask...); err != nil {
+		t.Fatalf("built anew, it does not answer: %v", err)
+	}
+	if got, _, _ := s.DirectorKept(everyAtom, noAtom); !reflect.DeepEqual(got, first) {
+		t.Errorf("built anew, the same question keeps %v, first %v", got, first)
+	}
+	s.Beat()
+	if err := s.DirectorAnew(); err == nil {
+		t.Error("built anew after the home beat")
+	}
+}

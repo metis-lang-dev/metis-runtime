@@ -65,6 +65,25 @@ type TickHooks struct {
 // (no per-package link), each with its Go host from the registry (a member without one: no host,
 // a program only), its intents and its source from the package directory the image's lock names.
 func (p *Process) BuildComposition(c *Composition, seed uint64, caseName string) (*Domains, error) {
+	env := host.NewMemEnv(host.DefaultPairScript())
+	env.Shared = p.Shared()
+	locked := lockedDirs(c)
+	var ags []*Agent
+	for _, n := range c.BeatOrder() {
+		a, err := p.buildMember(c, n, locked[n], env, seed, caseName)
+		if err != nil {
+			for _, x := range ags {
+				x.Close()
+			}
+			return nil, fmt.Errorf("member %s: %w", n, err)
+		}
+		ags = append(ags, a)
+	}
+	return NewDomains(ags), nil
+}
+
+// lockedDirs: each member's package directory as the image's lock names it.
+func lockedDirs(c *Composition) map[string]string {
 	var lock struct {
 		Members map[string]struct {
 			Dir struct {
@@ -75,54 +94,84 @@ func (p *Process) BuildComposition(c *Composition, seed uint64, caseName string)
 	if b, err := os.ReadFile(filepath.Join(c.Dir, "image.lock")); err == nil {
 		json.Unmarshal(b, &lock)
 	}
-	env := host.NewMemEnv(host.DefaultPairScript())
-	env.Shared = p.Shared()
-	var ags []*Agent
-	for _, n := range c.BeatOrder() {
-		cm := c.Member(n)
-		dir := MemberDir(c.Dir, n, lock.Members[n].Dir.Path)
-		d := Domain{Name: n, Display: n, Bundle: c.Bundle(n)}
-		if dir != "" {
-			if m, err := catalog.CheckManifest(filepath.Join(dir, "domain.yaml")); err == nil {
-				d.Display, d.Voice = m.DisplayName(), m.Voice
-				if m.Intent.Spec != "" && m.Agent == "" {
-					if d.Spec, err = LoadSpec(m.Path(m.Intent.Spec)); err != nil {
-						return nil, err
-					}
-				}
-				d.RecordsDir = p.records(m)
-			}
-			if src, err := os.ReadFile(filepath.Join(dir, cm.Program)); err == nil {
-				d.Source = string(src)
-			}
-		}
-		if h, ok := Hosts[n]; ok {
-			newHost := h.New
-			d.NewHost = func() rt.Host { return newHost(env) }
-			d.Tables, d.PluginSpec, d.Answers, d.ExoEvents, d.FragCounts = h.Tables, h.PluginSpec, h.Answers, h.ExoEvents, h.FragCounts
-			d.Quiescence, d.Beats, d.OwnDay, d.PricedBy = h.Quiescence, h.Beats, h.OwnDay, h.PricedBy
-			if h.Display != "" {
-				d.Display = h.Display
-			}
-			d.Generic = d.Spec != nil
-		} else if n == c.Direct() {
-			d.NewHost = func() rt.Host { return &PassHost{W: DirectorWeights} } // a director's world is the agent's lines
-		}
-		cs := caseName // a host of its own day (no card: the cooks, a director's pass host) is hosted
-		if d.NewHost != nil && !d.Generic && !d.OwnDay {
-			cs = "hosted"
-		}
-		a, err := p.agent(d, seed, cs)
-		if err != nil {
-			for _, x := range ags {
-				x.Close()
-			}
-			return nil, fmt.Errorf("member %s: %w", n, err)
-		}
-		a.Tracing = true // the tick reads every beat's trace
-		ags = append(ags, a)
+	out := map[string]string{}
+	for n, m := range lock.Members {
+		out[n] = m.Dir.Path
 	}
-	return NewDomains(ags), nil
+	return out
+}
+
+// buildMember: member n's agent, as the composition's start builds it (env: the members' shared host world).
+func (p *Process) buildMember(c *Composition, n, locked string, env *host.MemEnv, seed uint64, caseName string) (*Agent, error) {
+	cm := c.Member(n)
+	dir := MemberDir(c.Dir, n, locked)
+	d := Domain{Name: n, Display: n, Bundle: c.Bundle(n)}
+	if dir != "" {
+		if m, err := catalog.CheckManifest(filepath.Join(dir, "domain.yaml")); err == nil {
+			d.Display, d.Voice = m.DisplayName(), m.Voice
+			if m.Intent.Spec != "" && m.Agent == "" {
+				if d.Spec, err = LoadSpec(m.Path(m.Intent.Spec)); err != nil {
+					return nil, err
+				}
+			}
+			d.RecordsDir = p.records(m)
+		}
+		if src, err := os.ReadFile(filepath.Join(dir, cm.Program)); err == nil {
+			d.Source = string(src)
+		}
+	}
+	if h, ok := Hosts[n]; ok {
+		if env == nil {
+			return nil, fmt.Errorf("its Go host needs the members' shared world")
+		}
+		newHost := h.New
+		d.NewHost = func() rt.Host { return newHost(env) }
+		d.Tables, d.PluginSpec, d.Answers, d.ExoEvents, d.FragCounts = h.Tables, h.PluginSpec, h.Answers, h.ExoEvents, h.FragCounts
+		d.Quiescence, d.Beats, d.OwnDay, d.PricedBy = h.Quiescence, h.Beats, h.OwnDay, h.PricedBy
+		if h.Display != "" {
+			d.Display = h.Display
+		}
+		d.Generic = d.Spec != nil
+	} else if n == c.Direct() {
+		d.NewHost = func() rt.Host { return &PassHost{W: DirectorWeights} } // a director's world is the agent's lines
+	}
+	cs := caseName // a host of its own day (no card: the cooks, a director's pass host) is hosted
+	if d.NewHost != nil && !d.Generic && !d.OwnDay {
+		cs = "hosted"
+	}
+	a, err := p.agent(d, seed, cs)
+	if err != nil {
+		return nil, err
+	}
+	a.Tracing = true // the tick reads every beat's trace
+	return a, nil
+}
+
+// DirectorAnew builds the tick's director again from its image, as the start built it: its memory empty, its broken
+// mark gone, the old agent closed. For a host whose kept memory could not be put back (rules-run-on step 1: a replay
+// that fails at a start must not keep her from starting; nina-controller, 2026-12-14). Only before the tick beat: its
+// loop's own state is the start's. A director with a Go host of its own is not built anew (its world is the members').
+func (p *Process) DirectorAnew(t *Tick, seed uint64, caseName string) error {
+	if t.Dir == nil || t.D.Agents[t.Dir.Name] == nil {
+		return fmt.Errorf("%w: there is none", ErrDirectorFailed)
+	}
+	if t.Beat > 0 {
+		return fmt.Errorf("%w: it has beaten (%d); only a start's director is built anew", ErrDirectorFailed, t.Beat)
+	}
+	n := t.Dir.Name
+	a, err := p.buildMember(t.C, n, lockedDirs(t.C)[n], nil, seed, caseName)
+	if err != nil {
+		return fmt.Errorf("%w: built anew: %v", ErrDirectorFailed, err)
+	}
+	old := t.D.Agents[n]
+	a.Sink.Sunk = old.Sink.Sunk
+	old.Close()
+	t.D.Agents[n] = a
+	delete(t.seen, n)
+	delete(t.rows, n)
+	delete(t.lastBeat, n)
+	t.broken = ""
+	return nil
 }
 
 // MemberDir is the package directory of member NAME of the composition image IMAGE, as its lock names it (LOCKED):
