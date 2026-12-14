@@ -530,7 +530,7 @@ func (l *Link) open(t *ticket) {
 		t.began = fmt.Sprintf("p%d", l.nproc)
 		l.procs[t.began], l.current[t.Plugin] = proc{plugin: t.Plugin, class: t.Class}, t.began
 		t.Proc = t.began
-		l.log("link", "link", "procedure "+t.began+" of "+t.Plugin+" begins", "")
+		l.log("link", "link", "procedure "+t.began+" of "+t.Plugin+" begins ("+t.Class+")", "")
 	case t.f["for"] != "":
 		t.Proc = t.f["for"]
 	default:

@@ -128,6 +128,12 @@ func (s *Service) keptKey() string {
 func (s *Service) DirectorKept(owns, keep func(atom string) bool) (map[string]int, string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.HeldDirectorKept(owns, keep)
+}
+
+// HeldDirectorKept is DirectorKept where the home is held already: in a question (a DirectorGate's Asker's caller), a
+// request or Hold, as a DirectorGate's Asker is used.
+func (s *Service) HeldDirectorKept(owns, keep func(atom string) bool) (map[string]int, string, error) {
 	if s.tick == nil || s.tick.Dir == nil {
 		return nil, "", fmt.Errorf("the home has no director (it is not a composition)")
 	}
