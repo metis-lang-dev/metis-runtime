@@ -96,8 +96,12 @@ type Options struct {
 	// (under the service's lock: it must not call the Service): 0 asks it unseeded, as without it. Its host writes the
 	// question with its seed, so that a replay of its log answers the same (dagent Asked.Seed).
 	QuestionSeed func() uint64
-	OnTick       func(kind string, f map[string]any)
-	OnSurprise   func(domain string, reply map[string]any) // a surprise, for the records (nil: dropped)
+	// Keeps: the director's keeps.yaml is read and used (keeps.go). Off, the file is ignored and a question keeps what
+	// its asker says: a host binding file present on disk is not by itself a switch, its host turns it on (nina-live
+	// rules.keep).
+	Keeps      bool
+	OnTick     func(kind string, f map[string]any)
+	OnSurprise func(domain string, reply map[string]any) // a surprise, for the records (nil: dropped)
 	// Hosts: the Go hosts of the agent's own packages (by name; each also in Packages), beside the
 	// home's
 	Hosts map[string]HostSpec
@@ -263,7 +267,7 @@ func (s *Service) openComposition() error {
 		ds.Close()
 		return err
 	}
-	if s.tick.Dir != nil {
+	if s.tick.Dir != nil && s.o.Keeps {
 		if err := s.readKeeps(s.tick.Dir.Name); err != nil {
 			ds.Close()
 			return err

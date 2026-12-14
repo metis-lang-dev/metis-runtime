@@ -35,12 +35,14 @@ func holds(s *Service, atom string) bool {
 // question, stays in the director across the next question, which the asker's own keep would have taken away.
 // CONTROL: the same questions without the file keep nothing (the asker keeps nothing here).
 func TestAQuestionKeepsWhatItsDirectorDeclares(t *testing.T) {
-	for _, declared := range []bool{true, false} {
+	for _, how := range []string{"declared", "none", "switch off"} {
+		// switch off: the file is there and its host has not turned it on (Options.Keeps): as with none
+		declared := how == "declared"
 		var prep func(string)
-		if declared {
+		if how != "none" {
 			prep = declaring("keeps: [go]\n")
 		}
-		s, _ := openedWith(t, Options{Composed: true, Packages: herPackages}, "air", prep)
+		s, _ := openedWith(t, Options{Composed: true, Packages: herPackages, Keeps: how != "switch off"}, "air", prep)
 		if got := s.DirectorKeeps(); declared != (len(got) == 1 && got[0] == "go") {
 			t.Fatalf("declared %v: DirectorKeeps %v", declared, got)
 		}
@@ -74,7 +76,7 @@ func TestAQuestionKeepsWhatItsDirectorDeclares(t *testing.T) {
 // is no memory of the asker's. CONTROL: the fresh director holds nothing of it before the restore.
 func TestAKeptMemoryIsRestoredUnderItsKey(t *testing.T) {
 	var seed uint64
-	o := Options{Composed: true, Packages: herPackages, QuestionSeed: func() uint64 { return seed }}
+	o := Options{Composed: true, Packages: herPackages, Keeps: true, QuestionSeed: func() uint64 { return seed }}
 	s, _ := openedWith(t, o, "air", declaring("keeps: [go]\n"))
 	if _, err := s.Question(everyAtom, noAtom, "asker(owner)", "asked(begin,airing)"); err != nil {
 		t.Fatal(err)
@@ -164,7 +166,7 @@ var herPackages = []string{"devices", "air", "comfort"}
 // starting): its memory is empty, its questions answer again, and once the home has beaten it is not built anew (its
 // loop's own state would no longer be the start's). CONTROL: before it, the director holds what a question kept.
 func TestADirectorIsBuiltAnew(t *testing.T) {
-	o := Options{Composed: true, Packages: herPackages}
+	o := Options{Composed: true, Packages: herPackages, Keeps: true}
 	s, _ := openedWith(t, o, "air", declaring("keeps: [go]\n"))
 	ask := []string{"asker(owner)", "asked(begin,airing)"}
 	if _, err := s.Question(everyAtom, noAtom, ask...); err != nil {

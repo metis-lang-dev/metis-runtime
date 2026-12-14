@@ -22,7 +22,8 @@ import (
 //	domains/<director>/keeps.yaml:  keeps: [going]
 //
 // Each name is a predicate of the director's program, and its gate's (where the gate says what it owns). Without the
-// file a question keeps what its asker says (ontolink: going). The file is transitional: the end state is a director
+// file a question keeps what its asker says (ontolink: going). It is read only when its host says so (Options.Keeps):
+// a file present on disk is not by itself a switch. The file is transitional: the end state is a director
 // that keeps all it owns, where its rules take away what should go.
 type keepsSpec struct {
 	Keeps []string `yaml:"keeps"`
