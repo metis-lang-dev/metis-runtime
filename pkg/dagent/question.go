@@ -26,6 +26,9 @@ type Asked struct {
 	// Fired (nil: not asked for) is told the rules the question's beat fired, in order (Agent.FiredSince), when it
 	// answered: the base of her host's narration of what the rules concluded.
 	Fired func([]TraceRow)
+	// Seed (0: none, the rng as it is) seeds the director's normative rng before the question's beat, so that the
+	// same question on the same kept state answers the same when it is asked again from a log (a replay).
+	Seed uint64
 }
 
 func (t *Tick) directorCounts(a *Agent) map[string]int {
@@ -147,6 +150,11 @@ func (t *Tick) Question(atoms []string, of Asked) (left []string, err error) {
 		}
 	}
 	made := a.Sh.Why.makersOf(owned)
+	if of.Seed != 0 {
+		if err := a.Sh.P.Seed(of.Seed); err != nil {
+			return nil, fmt.Errorf("%w: its seed: %v", ErrDirectorFailed, err)
+		}
+	}
 	lines := make([]string, len(atoms))
 	for i, x := range atoms {
 		lines[i] = "+" + x
@@ -252,4 +260,85 @@ func (t *Tick) putBack(before, now map[string]int, of Asked, want func(string) i
 	}
 	sort.Strings(lines)
 	return lines
+}
+
+// Kept is what the director holds of the asker's memory now: the atoms of.Owns and of.Keep, each with its count. nil:
+// no director.
+func (t *Tick) Kept(of Asked) map[string]int {
+	if t.Dir == nil || t.D.Agents[t.Dir.Name] == nil {
+		return nil
+	}
+	out := map[string]int{}
+	for x, n := range t.directorCounts(t.D.Agents[t.Dir.Name]) {
+		if n > 0 && of.Owns(x) && of.Keep(x) {
+			out[x] = n
+		}
+	}
+	return out
+}
+
+// Restore puts a kept memory back into the director (a start that restores what an earlier run kept): it is put in as
+// a question's put back is, by a beat, before the director is asked anything. Each atom must be the asker's and its
+// memory. After it the director holds of the asker's memory exactly kept, or it is an error (its rules made something
+// else of it: the state is then unknown, and no question is answered until the composition is loaded again).
+func (t *Tick) Restore(kept map[string]int, of Asked) error {
+	if t.Dir == nil || t.D.Agents[t.Dir.Name] == nil {
+		return fmt.Errorf("%w: there is none", ErrDirectorFailed)
+	}
+	a := t.D.Agents[t.Dir.Name]
+	now := t.Kept(of)
+	all := map[string]bool{}
+	for x, n := range kept {
+		if n < 0 || !of.Owns(x) || !of.Keep(x) {
+			return fmt.Errorf("%s is no memory of the asker's", x)
+		}
+		all[x] = true
+	}
+	for x := range now {
+		all[x] = true
+	}
+	var lines []string
+	for x := range all {
+		if d := kept[x] - now[x]; d > 0 {
+			lines = append(lines, fmt.Sprintf("+%s %d", x, d))
+		} else if d < 0 {
+			lines = append(lines, fmt.Sprintf("-%s %d", x, -d))
+		}
+	}
+	if len(lines) == 0 {
+		return nil
+	}
+	sort.Strings(lines)
+	rows, err := t.askBeat(a.Name, a, lines)
+	if err == nil && t.routes(rows, of) {
+		err = fmt.Errorf("%w: its restore routed", ErrDirectorFailed)
+	}
+	if err == nil {
+		if got := t.Kept(of); !sameKept(got, kept) {
+			err = fmt.Errorf("%w: restored %v, holds %v", ErrDirectorFailed, kept, got)
+		}
+	}
+	if err != nil {
+		t.broken = err.Error()
+	}
+	return err
+}
+
+func sameKept(a, b map[string]int) bool {
+	n := 0
+	for x, k := range a {
+		if k == 0 {
+			continue
+		}
+		if b[x] != k {
+			return false
+		}
+		n++
+	}
+	for _, k := range b {
+		if k != 0 {
+			n--
+		}
+	}
+	return n == 0
 }

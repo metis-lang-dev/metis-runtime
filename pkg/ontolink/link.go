@@ -51,6 +51,9 @@ type FiredDirector interface {
 
 func keeps(atom string) bool { return strings.HasPrefix(atom, "going(") }
 
+// Keeps: what a question keeps of the ontology's own, where its director declares nothing (metishome keeps.yaml).
+func Keeps(atom string) bool { return keeps(atom) }
+
 func (d MemberDirector) Question(atoms ...string) ([]string, error) {
 	out, _, err := d.QuestionFired(atoms...)
 	return out, err

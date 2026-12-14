@@ -92,6 +92,9 @@ func (g *Gate) AttachFired(ask metishome.FiredAsker) {
 // Sentences: the director's sentence of a rule, by name, to the link (metishome Sentencer).
 func (g *Gate) Sentences(s func(rule string) string) { g.L.Sentence = s }
 
+// Owns: the atom is the ontology's, the gate's to put in, read and take away (metishome Owner).
+func (g *Gate) Owns(atom string) bool { return g.owns(atom) }
+
 func (g *Gate) owns(atom string) bool {
 	n, _, _ := strings.Cut(atom, "(")
 	return g.L.T.Preds[n]

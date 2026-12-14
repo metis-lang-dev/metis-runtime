@@ -29,8 +29,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
 	"github.com/metis-lang-dev/metis-runtime/internal/host"
+	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 )
 
@@ -90,10 +90,14 @@ type Options struct {
 	// GateOf makes the gate from the composition's own director once it runs, before any call: rules is the name of
 	// each of its ground rules ("admit[D=begin,K=music,R=owner]"), read from the running program and not from a copy.
 	// Its error is Open's: a home asked to have its gate never runs without it. Not with Gate.
-	GateOf     func(rules []string) (DirectorGate, error)
-	Choices    *ChoiceHooks // optional asynchronous choice binding for the composition
-	OnTick     func(kind string, f map[string]any)
-	OnSurprise func(domain string, reply map[string]any) // a surprise, for the records (nil: dropped)
+	GateOf  func(rules []string) (DirectorGate, error)
+	Choices *ChoiceHooks // optional asynchronous choice binding for the composition
+	// QuestionSeed (nil: none) gives the seed of each question to the composition's director, called as it is asked
+	// (under the service's lock: it must not call the Service): 0 asks it unseeded, as without it. Its host writes the
+	// question with its seed, so that a replay of its log answers the same (dagent Asked.Seed).
+	QuestionSeed func() uint64
+	OnTick       func(kind string, f map[string]any)
+	OnSurprise   func(domain string, reply map[string]any) // a surprise, for the records (nil: dropped)
 	// Hosts: the Go hosts of the agent's own packages (by name; each also in Packages), beside the
 	// home's
 	Hosts map[string]HostSpec
@@ -105,6 +109,7 @@ type Options struct {
 type Service struct {
 	o       Options
 	tick    *dagent.Tick
+	keeps   []string // the director's keeps.yaml, sorted (nil: none, a question keeps what its asker says)
 	mu      sync.Mutex
 	proc    *dagent.Process
 	srv     dagent.Server
@@ -201,6 +206,9 @@ func Open(o Options) (*Service, error) {
 		s.o.Gate, dg, own = g, g, true
 	}
 	if own {
+		if err := s.checkKeeps(dg); err != nil {
+			return nil, err
+		}
 		if fa, ok := dg.(FiredAttacher); ok { // the rules a question fires, for its host's narration
 			fa.AttachFired(s.questionFired)
 		} else {
@@ -254,6 +262,12 @@ func (s *Service) openComposition() error {
 	if err := s.bindChoices(c, ds); err != nil {
 		ds.Close()
 		return err
+	}
+	if s.tick.Dir != nil {
+		if err := s.readKeeps(s.tick.Dir.Name); err != nil {
+			ds.Close()
+			return err
+		}
 	}
 	return nil
 }

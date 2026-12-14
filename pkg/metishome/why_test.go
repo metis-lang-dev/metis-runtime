@@ -37,6 +37,12 @@ func refOf(r Reasoning) (whyRef, bool) {
 // opened: the simulated home, with every reasoning's ref of the domain kept.
 func opened(t *testing.T, o Options, domain string) (*Service, func() []whyRef) {
 	t.Helper()
+	return openedWith(t, o, domain, nil)
+}
+
+// openedWith: opened, prep given the home's root once its domains are built (a host binding file beside them).
+func openedWith(t *testing.T, o Options, domain string, prep func(root string)) (*Service, func() []whyRef) {
+	t.Helper()
 	t.Setenv("METIS_HOME_HA", "")
 	var mu sync.Mutex
 	var refs []whyRef
@@ -73,6 +79,9 @@ func opened(t *testing.T, o Options, domain string) (*Service, func() []whyRef) 
 		if _, err := w.Apply(semhome.Event{At: now, Kind: "ha_state", HA: &semhome.HAState{EntityID: e, State: "off"}}); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if prep != nil {
+		prep(root)
 	}
 	o.Root, o.Records, o.Sem, o.Device = root, "off", w, &fakeDevice{}
 	o.OnReasoning = func(r Reasoning) {
