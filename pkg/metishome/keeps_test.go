@@ -104,6 +104,14 @@ func TestAKeptMemoryIsRestoredUnderItsKey(t *testing.T) {
 	if err := r.DirectorRestore(map[string]int{"asker(owner)": 1}, key, everyAtom, noAtom); err == nil {
 		t.Error("an atom that is no memory was restored")
 	}
+	for _, bad := range []string{"go(begin,airing", "go(begin,,airing)", "go()", "go(begin, airing)", " go(begin,airing)", "go(f(x))"} {
+		if err := r.DirectorRestore(map[string]int{bad: 1}, key, everyAtom, noAtom); err == nil {
+			t.Errorf("%q, which is no atom, was restored", bad)
+		}
+		if _, err := r.Question(everyAtom, noAtom, bad); err == nil {
+			t.Errorf("%q, which is no atom, was put in", bad)
+		}
+	}
 	if err := r.DirectorRestore(kept, key, everyAtom, noAtom); err != nil {
 		t.Fatal(err)
 	}

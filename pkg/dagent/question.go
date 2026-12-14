@@ -3,6 +3,7 @@ package dagent
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -133,6 +134,9 @@ func (t *Tick) Question(atoms []string, of Asked) (left []string, err error) {
 		return nil, fmt.Errorf("%w: no member %s", ErrDirectorFailed, name)
 	}
 	for _, x := range atoms {
+		if !atomForm.MatchString(x) {
+			return nil, fmt.Errorf("%w: %q is no atom", ErrDirectorFailed, x)
+		}
 		if !of.Owns(x) {
 			return nil, fmt.Errorf("%w: %s is not the asker's to put in", ErrDirectorFailed, x)
 		}
@@ -277,6 +281,12 @@ func (t *Tick) Kept(of Asked) map[string]int {
 	return out
 }
 
+// atomForm: what an asker may put in, a predicate's name and its constants (name, or name(c1,...,cn)). Its owner check
+// reads the name only, so a line that is no atom (an argument left open, empty or spaced) reached the director: taken as
+// an atom of its own, or a line its host refuses, after which its state is unknown until the composition is loaded
+// again (nina-live, rules-run-on step 3: a kept row that does not parse).
+var atomForm = regexp.MustCompile(`^[a-z_][A-Za-z0-9_]*(\([A-Za-z0-9_.+-]+(,[A-Za-z0-9_.+-]+)*\))?$`)
+
 // Restore puts a kept memory back into the director (a start that restores what an earlier run kept): it is put in as
 // a question's put back is, by a beat, before the director is asked anything. Each atom must be the asker's and its
 // memory. After it the director holds of the asker's memory exactly kept, or it is an error (its rules made something
@@ -289,6 +299,9 @@ func (t *Tick) Restore(kept map[string]int, of Asked) error {
 	now := t.Kept(of)
 	all := map[string]bool{}
 	for x, n := range kept {
+		if !atomForm.MatchString(x) {
+			return fmt.Errorf("%q is no atom", x)
+		}
 		if n < 0 || !of.Owns(x) || !of.Keep(x) {
 			return fmt.Errorf("%s is no memory of the asker's", x)
 		}
