@@ -10,7 +10,9 @@ An unsupported hold stage is isolated in this version.
 The host projects the member's settled counts to offers. Give each offer a
 stable ID within the member, a list of addressees, option meanings and premise
 references. Map each option to a grounded `chosen(...)` atom consumed by the
-member. A member can read `person_chooses` to enable its offering rules. The
+member, or to a grounded `declined(...)` atom for the option that turns the
+offer down: a "no" is an answer, validated, journalled and replayed as any
+other, and the member's rules say what follows from it. A member can read `person_chooses` to enable its offering rules. The
 binding publishes an immutable generation for an offer and withdraws that
 generation when the projection changes. Use `ChoiceCards` to render the cards.
 The caller uses its own floor and authorization information to decide which

@@ -30,7 +30,8 @@ type ChoiceHooks struct {
 }
 
 // ChoiceOption maps a public meaning to a single ground reading that its
-// member consumes. The reading is private to the runtime binding.
+// member consumes: chosen(..), or declined(..) for the option that turns the
+// offer down. The reading is private to the runtime binding.
 type ChoiceOption struct {
 	ID      string `json:"id"`
 	Meaning string `json:"meaning"`
@@ -80,7 +81,10 @@ type choiceBinding struct {
 	next    int
 }
 
-var chosenAtom = regexp.MustCompile(`^chosen\([a-z][a-zA-Z0-9_]*(,[a-z][a-zA-Z0-9_]*)*\)$`)
+// An answer is one ground reading its member consumes: chosen(..) for an option taken, declined(..) for an offer
+// turned down. A person's "no" is an answer like any other: without it an offer could only be left to lapse, and a
+// member could not tell "not that" from "not yet".
+var chosenAtom = regexp.MustCompile(`^(chosen|declined)\([a-z][a-zA-Z0-9_]*(,[a-z][a-zA-Z0-9_]*)*\)$`)
 
 func (s *Service) choiceSpecs(names []string, composed bool) (map[string]map[string]choiceStage, error) {
 	out := make(map[string]map[string]choiceStage)
@@ -180,7 +184,7 @@ func (s *Service) bindChoices(c *dagent.Composition, domains *dagent.Domains) er
 			}
 		}
 		if len(m.readings) == 0 {
-			return fmt.Errorf("%s: no grounded chosen reading for its choice binding", name)
+			return fmt.Errorf("%s: no grounded chosen or declined reading for its choice binding", name)
 		}
 		if err := p.MaskClauses(mask); err != nil {
 			return fmt.Errorf("%s: %w", name, err)

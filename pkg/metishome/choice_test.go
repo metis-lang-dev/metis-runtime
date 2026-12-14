@@ -38,6 +38,8 @@ pred pending : choices.
 pred person_chooses : choices.
 pred offered(way) : choices.
 pred chosen(way) : choices.
+pred declined(way) : choices.
+pred did_decline : choices.
 pred waiting : choices.
 pred ended : choices.
 pred did_sample : choices.
@@ -55,6 +57,8 @@ stage act {
 }
 %% Act on the answer after checking that the offer survived.
 qui accept [dyn] : act * offered(airing) * chosen(airing) -o act * did_choose.
+%% They turned it down: the offer is over and nothing is done.
+qui leave [dyn] : act * offered(airing) * declined(airing) -o act * did_decline.
 #init pending 1
 `,
 		"choice_director/choices.yaml": "port: choice\nstages:\n  act:\n    rules: [sample]\n    mode: async\n    when_isolated: sample\n",
@@ -87,7 +91,8 @@ func TestChoicePortUsesOneReadingAndReplays(t *testing.T) {
 		}
 		return []ChoiceOffer{{
 			ID: "heat", Addressees: []string{"host"}, Premises: []string{"world:heat"},
-			Options: []ChoiceOption{{ID: "air", Meaning: "Open the window", Reading: "chosen(airing)"}},
+			Options: []ChoiceOption{{ID: "air", Meaning: "Open the window", Reading: "chosen(airing)"},
+				{ID: "leave", Meaning: "Leave it", Reading: "declined(airing)"}},
 		}}
 	}}
 	run := func(replayed *ChoiceAnswer) ([]string, ChoiceAnswer) {
@@ -153,12 +158,29 @@ func TestChoicePortUsesOneReadingAndReplays(t *testing.T) {
 		if counts["did_choose"] != 1 || len(s.ChoiceCards()) != 0 || s.Choose(next) == nil {
 			t.Fatalf("obsolete choice escaped withdrawal: %v", counts)
 		}
+		// a "no" is an answer: one reading, the card gone, nothing done
+		if !s.tick.TakeReading("choice_director", "offered(airing)") {
+			t.Fatal("could not present third offer")
+		}
+		s.Beat()
+		if cards = s.ChoiceCards(); len(cards) != 1 {
+			t.Fatalf("third offer: %+v", cards)
+		}
+		no := ChoiceAnswer{Card: cards[0].ID, Generation: cards[0].Generation, Option: "leave", Speaker: "host"}
+		if err := s.Choose(no); err != nil {
+			t.Fatal(err)
+		}
+		s.Beat()
+		if counts["did_decline"] != 1 || counts["did_choose"] != 1 || counts["offered(airing)"] != 0 || len(s.ChoiceCards()) != 0 {
+			t.Fatalf("a decline did not become one native reading: %v", counts)
+		}
 		return trace, a
 	}
 	recorded, answer := run(nil)
 	replayed, _ := run(&answer)
 	if !reflect.DeepEqual(recorded, replayed) ||
 		!strings.Contains(strings.Join(recorded, "\n"), `"reading":"chosen(airing)"`) ||
+		!strings.Contains(strings.Join(recorded, "\n"), `"reading":"declined(airing)"`) ||
 		!strings.Contains(strings.Join(recorded, "\n"), `"what":"withdrawn"`) {
 		t.Fatalf("choice journal diverged or omitted records:\n%v\n%v", recorded, replayed)
 	}
