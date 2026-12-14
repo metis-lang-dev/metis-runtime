@@ -11,7 +11,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -102,22 +101,8 @@ func cardHandleNames(c Card) map[string]string {
 
 // initOrder is the sidecar's init as written (#init order): py's dict
 // order of the counts at the start.
-func initOrder(dir string) (Counts, error) {
-	real, err := filepath.EvalSymlinks(dir)
-	if err != nil {
-		return Counts{}, err
-	}
-	b, err := os.ReadFile(filepath.Join(real, "sidecar.json"))
-	if err != nil {
-		return Counts{}, err
-	}
-	var s struct {
-		Init json.RawMessage `json:"init"`
-	}
-	if err := json.Unmarshal(b, &s); err != nil {
-		return Counts{}, err
-	}
-	kvs, err := decodeOrdered(s.Init)
+func initOrder(init json.RawMessage) (Counts, error) {
+	kvs, err := decodeOrdered(init)
 	if err != nil {
 		return Counts{}, err
 	}
@@ -219,7 +204,7 @@ func NewAgent(d Domain, seed uint64, caseName string) (*Agent, error) {
 			}
 		}
 	}
-	start, err := initOrder(d.Bundle)
+	start, err := initOrder(p.InitText)
 	if err != nil {
 		p.Close()
 		return nil, err

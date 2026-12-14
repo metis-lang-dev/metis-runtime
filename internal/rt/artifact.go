@@ -39,6 +39,8 @@ type Meta struct {
 	Queries    []string        `json:"queries"`
 	Script     json.RawMessage `json:"script"`
 	IR         *string         `json:"ir"`
+	// InitText is init as the sidecar writes it: its order is the counts' order at the start, which Init has lost.
+	InitText json.RawMessage `json:"-"`
 }
 
 // Sidecar is what the harness needs beyond the wire (docs/RUNTIME-BINDING.md §2), read whole (ReadSidecar).
@@ -148,6 +150,7 @@ func streamSidecar(dir string, fn func(SidecarEvent) error) (Meta, error) {
 	if err := json.Unmarshal(b, &m); err != nil {
 		return fail(err)
 	}
+	m.InitText = head["init"]
 	if m.Format != SidecarFormat {
 		return fail(fmt.Errorf("format %q, want %q", m.Format, SidecarFormat))
 	}

@@ -47,7 +47,12 @@ func TablesOf(rules []string, ontology string) (*Tables, error) {
 	t := &Tables{Applying: map[[2]string]bool{}, Mild: map[[2]string]bool{}, Lasting: map[[2]string]bool{}, Allowed: map[[3]string]bool{},
 		Binds: map[string]bool{}, Hints: map[string]bool{}, Classes: map[string]bool{}, Preds: map[string]bool{}, Above: map[string]string{}}
 	for _, name := range rules {
-		rule := strings.SplitN(name, "[", 2)[0]
+		rule, _, _ := strings.Cut(name, "[")
+		switch rule { // the only rules read here: the names of all the others (tens of thousands) are not taken apart
+		case "admit", "admit_lasting", "bar", "bind", "only_hint":
+		default:
+			continue
+		}
 		b := map[string]string{}
 		for _, m := range bindRe.FindAllStringSubmatch(name, -1) {
 			b[m[1]] = m[2]
