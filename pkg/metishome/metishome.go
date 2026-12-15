@@ -621,6 +621,9 @@ func ReasoningLine(r map[string]any) string {
 			return fmt.Sprintf("%s %s: %s", d, status, text)
 		}
 	case "event":
+		if text != "" && final[status] {
+			return fmt.Sprintf("%s %s: %s", d, status, text) // an outcome no request asked for: still not done
+		}
 		if text != "" {
 			return fmt.Sprintf("%s noticed: %s", d, text)
 		}

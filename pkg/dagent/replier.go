@@ -173,6 +173,7 @@ func (r *Replier) Fired(ev Ev, seq, beat int, counts Counts, text string) []Repl
 		}
 	}
 	var out []Reply
+	unasked := "" // a not-done outcome with no request to answer (a host's failure after the call was answered)
 	for _, a := range produce {
 		pred, act := atomArgs(a)
 		status, ok := r.Outcomes[pred]
@@ -187,6 +188,9 @@ func (r *Replier) Fired(ev Ev, seq, beat int, counts Counts, text string) []Repl
 		} else if !answered {
 			id, answered = cmd.id, true
 		} else {
+			if notDone[status] && unasked == "" {
+				unasked = status
+			}
 			continue
 		}
 		if status == "progress" {
@@ -195,8 +199,7 @@ func (r *Replier) Fired(ev Ev, seq, beat int, counts Counts, text string) []Repl
 			delete(r.tasks, act)
 		}
 		f := F{"id": id, "status": status, "ref": rf, "text": said}
-		switch status {
-		case "refused", "expired", "failed", "cancelled":
+		if notDone[status] {
 			f["reason"] = docReason(doc)
 		}
 		if status == "refused" {
@@ -210,7 +213,13 @@ func (r *Replier) Fired(ev Ev, seq, beat int, counts Counts, text string) []Repl
 		out = append(out, NewReply(r.Domain, "result", f))
 	}
 	if len(out) == 0 {
-		out = append(out, NewReply(r.Domain, "event", F{"ref": rf, "text": said, "counts": r.MirrorCounts(counts)}))
+		f := F{"ref": rf, "text": said, "counts": r.MirrorCounts(counts)}
+		if unasked != "" {
+			// it answers nobody, and it is still that outcome: whatever tells it says not done, never noticed. A done
+			// with no request stays an event: done tells that something asked was done.
+			f["status"], f["reason"] = unasked, docReason(doc)
+		}
+		out = append(out, NewReply(r.Domain, "event", f))
 	}
 	return out
 }

@@ -16,7 +16,7 @@ var replyBase = []string{"ref", "text", "voice"}
 var replyKinds = map[string][]string{
 	"result":     {"id", "status", "reason", "alternatives", "blocker"},
 	"read":       {"tool", "output"},
-	"event":      {"counts"},
+	"event":      {"counts", "status", "reason"},        // status: a not-done outcome no request asked for
 	"quiescence": {"goal_pending", "over", "unsettled"}, // unsettled: the beat stopped at its step cap
 	"surprise":   {"record", "difference", "cards"},
 	"notice":     {"record", "card", "move"},
@@ -32,6 +32,10 @@ var replyKinds = map[string][]string{
 var replyStatus = map[string]bool{"accepted": true, "admitted": true, "admitted+notice": true,
 	"applied": true, "done": true, "refused": true, "expired": true, "progress": true,
 	"failed": true, "cancelled": true}
+
+// notDone are the outcomes that say what was not done: an event that produces one, answering no request, carries it
+// as its status (py reply.NOT_DONE).
+var notDone = map[string]bool{"refused": true, "failed": true, "expired": true, "cancelled": true}
 
 var answerKinds = map[string]bool{"explains": true, "missing": true, "noise": true,
 	"unexplained": true, "answer": true}
@@ -67,6 +71,9 @@ func NewReply(domain, kind string, f F) Reply {
 	}
 	if kind == "result" && !replyStatus[fmt.Sprint(f["status"])] {
 		panic(fmt.Sprintf("reply: no status %v", f["status"]))
+	}
+	if st, ok := f["status"]; ok && kind == "event" && st != nil && !notDone[fmt.Sprint(st)] {
+		panic(fmt.Sprintf("reply: an event's status is a not-done outcome, not %v", st))
 	}
 	if kind == "consult" && !answerKinds[fmt.Sprint(f["answer_kind"])] {
 		panic(fmt.Sprintf("reply: no answer_kind %v", f["answer_kind"]))
