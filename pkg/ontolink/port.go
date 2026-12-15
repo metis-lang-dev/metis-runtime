@@ -21,7 +21,7 @@ const spoken = "port"
 
 // portRows are the port's predicates and how wide each is. One that is missing is another version of port.llp.
 var portRows = map[string]int{"does": 3, "fits": 1, "passes": 1, "replays": 1, "told_by": 3, "usual": 1, "persons": 1,
-	"filled": 3, "runs": 2, "drafts": 2, "stands_for": 3, "gives": 2, "raises": 3, "shows": 3, "proposes": 3,
+	"filled": 3, "runs": 2, "drafts": 2, "stands_for": 3, "reports": 1, "gives": 2, "raises": 3, "shows": 3, "proposes": 3,
 	"happened": 3, "opens_wait": 1, "notes": 3, "measures": 4}
 
 // readRows: each predicate's rows, without those that stand for a type's members yet to come (`*t`).
@@ -157,6 +157,7 @@ func ReadPort(domain, rows string, verbs map[string]bool) (*Bridge, error) {
 			b.Reports[r[0]] = m
 		}
 	}
+	report("reports", func(*Report, []string) {})
 	report("gives", func(m *Report, r []string) { m.Frame = append(m.Frame, r[1]) })
 	report("raises", func(m *Report, r []string) { m.Edges = append(m.Edges, r[1]+"("+r[2]+")") })
 	report("shows", func(m *Report, r []string) { m.Readings = append(m.Readings, r[1]+"("+r[2]+")") })

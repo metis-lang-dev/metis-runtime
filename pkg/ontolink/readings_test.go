@@ -21,7 +21,7 @@ readings:
 func TestTheKitchenNeedsReadingsForCookAndNext(t *testing.T) {
 	r := newRig(t)
 	k := kitchenPackage(t)
-	p, err := Load(r.T, k, "nina_ontology 2")
+	p, err := Load(r.T, k)
 	if err != nil {
 		t.Fatal("CONTROL: ", err)
 	}
@@ -38,24 +38,25 @@ func TestTheKitchenNeedsReadingsForCookAndNext(t *testing.T) {
 
 func TestReadingsThatDoNotFitAreRefused(t *testing.T) {
 	r := newRig(t)
-	load := func(from, to string) error {
+	loadOf := func(file, from, to string) error {
 		t.Helper()
 		k := kitchenPackage(t)
-		f := filepath.Join(k.Dir, "bridge.yaml")
+		f := filepath.Join(k.Dir, file)
 		x, err := os.ReadFile(f)
 		if err != nil || !strings.Contains(string(x), from) {
-			t.Fatalf("its bridge has no %q: %v", from, err)
+			t.Fatalf("its %s has no %q: %v", file, from, err)
 		}
 		os.WriteFile(f, []byte(strings.Replace(string(x), from, to, 1)), 0o644)
 		if k.SHA256, err = Digest(k); err != nil { // certified as it is: refused for what it says
 			t.Fatal(err)
 		}
-		p, err := Load(r.T, k, "nina_ontology 2")
+		p, err := Load(r.T, k)
 		if err == nil {
 			p.M.Close()
 		}
 		return err
 	}
+	load := func(from, to string) error { t.Helper(); return loadOf("host.yaml", from, to) }
 	if err := load("tool: kitchen_readings", "tool: other_readings"); err != nil {
 		t.Fatal("CONTROL: ", err)
 	}
@@ -86,11 +87,14 @@ func TestReadingsThatDoNotFitAreRefused(t *testing.T) {
 		"a value named where":      {"values: [minutes, item, step]", "values: [minutes, item, step, mode]", "'mode' is no value"},
 		"a value twice":            {"values: [minutes, item, step]", "values: [minutes, item, step, item]", "item twice"},
 		"a report's value missing": {"values: [minutes, item, step]", "values: [minutes, step]", "takes 'item'"},
-		"a value no report takes":  {"frame: [item]", "frame: []", "no report takes the value 'item'"},
-		"the step no report takes": {"frame: [minutes, step]", "frame: [minutes]", "no report takes the value 'step'"},
 	} {
 		if err := load(c[0], c[1]); err == nil || !strings.Contains(err.Error(), c[2]) {
 			t.Errorf("%s: %v", what, err)
+		}
+	}
+	for row, value := range map[string]string{"h lacking item\n": "item", "h wait_begun step\n": "step"} {
+		if err := loadOf("port.rows", row, ""); err == nil || !strings.Contains(err.Error(), "no report takes the value '"+value+"'") {
+			t.Errorf("%s declared, and no report gives it: %v", value, err)
 		}
 	}
 }

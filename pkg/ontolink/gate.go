@@ -2,7 +2,6 @@ package ontolink
 
 import (
 	"fmt"
-	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -288,7 +287,7 @@ func (l *Link) noted(t Ticket) bool {
 // verbFor: the one verb of a bridge for her own proposal of a deed on a class. Several verbs may be one deed: each says
 // in where what of the frame tells it apart ("*": it is there), and the one that says most and fits is meant. With
 // nothing said, it is the one marked default, or the only verb there is. None, or two that fit as well: "ambiguous",
-// never a guess. A verb that is not hers is none. Verbs from skills.yaml say nothing: the first by name, until ported.
+// never a guess. A verb that is not hers is none. A bridge with no port behind it (a plugin's tool) says nothing: the first by name.
 func verbFor(b *Bridge, t *Tables, deed, class string, f Frame) (verb, why string) {
 	var verbs []string
 	said := b.Ontology != ""
@@ -350,7 +349,7 @@ func Bound(rule, variable string) (string, bool) {
 }
 
 // HomeGate is the gate of a home whose composition's director has the ontology (metishome's GateOf): its tables from
-// the running director's rules, each domain's bridge from devices (or its entry in the ontology's skills.yaml). Every
+// the running director's rules, each domain's port from devices. Every
 // domain in domains must have one: one without would have all its requests declined. A bridge that is refused is an
 // error, with its reasons.
 func HomeGate(rules []string, ontology, devices string, domains []string) (*Gate, error) {
@@ -358,7 +357,7 @@ func HomeGate(rules []string, ontology, devices string, domains []string) (*Gate
 	if err != nil {
 		return nil, err
 	}
-	bridges, why, err := ReadSkills(t, filepath.Join(ontology, "skills.yaml"), devices)
+	bridges, why, err := ReadDomains(t, devices)
 	if err != nil {
 		return nil, err
 	}

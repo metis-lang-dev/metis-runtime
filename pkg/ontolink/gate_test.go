@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -220,7 +219,7 @@ func TestWhereTellsVerbsOfOneDeedApart(t *testing.T) {
 		t.Errorf("her own proposal that says nothing: %q %q", verb, why)
 	}
 	twice := func(b *Bridge) bool {
-		return strings.Contains(strings.Join(b.check(r.T, "", nil, nil), ";"), "offered twice")
+		return strings.Contains(strings.Join(b.check(r.T, nil, nil), ";"), "offered twice")
 	}
 	if twice(b) {
 		t.Error("three verbs told apart are refused")
@@ -239,27 +238,18 @@ func TestAnOntologyWithRoutingInItIsRefused(t *testing.T) {
 	}
 }
 
-// A domain's own bridge takes the place of its entry in skills.yaml, with the same deeds; both at once is an error.
-func TestADomainsOwnBridgeIsReadInPlaceOfItsEntry(t *testing.T) {
+// A domain that still has only a bridge.yaml is refused, and told what took its place: never passed over in silence.
+func TestABridgeFileIsNoLongerRead(t *testing.T) {
 	r := newRig(t)
-	devices, skills := filepath.Join(r.src, "devices"), filepath.Join(t.TempDir(), "skills.yaml")
-	_, err := os.Stat(filepath.Join(devices, "lights", "bridge.yaml"))
-	if err != nil {
-		t.Skip("the checkout's lights have no bridge.yaml yet")
+	devices := t.TempDir()
+	os.MkdirAll(filepath.Join(devices, "lights"), 0o755)
+	os.WriteFile(filepath.Join(devices, "lights", "bridge.yaml"), []byte("domain: lights\n"), 0o644)
+	got, why, err := ReadDomains(r.T, devices)
+	if err != nil || len(got) != 0 || len(why) != 1 || !strings.Contains(why[0], "lights: it has a bridge.yaml, which is no longer read") {
+		t.Errorf("%v %v %v", got, why, err)
 	}
-	got, why, err := ReadSkills(r.T, filepath.Join(r.src, "ontology", "skills.yaml"), devices)
-	if err != nil || len(why) > 0 {
-		t.Fatalf("%v %v", why, err)
-	}
-	b := got["lights"]
-	if b == nil || b.Offers["ON"].Deed != "begin" || b.Offers["OFF"].Deed != "end" || b.Offers["ON"].Class != "lighting" || len(b.Concepts) != 1 {
-		t.Errorf("the lights: %+v", b)
-	}
-	if err := os.WriteFile(skills, []byte("lights:\n  ON: [begin, lighting]\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := ReadSkills(r.T, skills, devices); err == nil || !strings.Contains(err.Error(), "lights has a bridge.yaml") {
-		t.Errorf("told twice: %v", err)
+	if _, err := HomeGate(r.ruleNames(), filepath.Join(r.src, "ontology"), devices, nil); err == nil {
+		t.Error("a gate was made beside it")
 	}
 }
 
@@ -345,7 +335,7 @@ func TestHerDefaultAndWhatIsNeverHers(t *testing.T) {
 		}
 	}
 	bad := func(o Offer) string {
-		return strings.Join((&Bridge{Offers: map[string]Offer{"X": o}}).check(r.T, "", nil, nil), ";")
+		return strings.Join((&Bridge{Offers: map[string]Offer{"X": o}}).check(r.T, nil, nil), ";")
 	}
 	if w := bad(Offer{Deed: "begin", Class: "music", Default: true, Where: map[string]string{"genre": "*"}}); !strings.Contains(w, "no where") {
 		t.Errorf("a default with a where: %q", w)
@@ -392,12 +382,9 @@ func TestAProposalNobodyCanCarryOutIsSaid(t *testing.T) {
 
 func TestAHomesGateIsMadeFromTheRunningDirectorsRules(t *testing.T) {
 	r := newRig(t)
-	var rules []string
-	for _, e := range r.dir.P.Defs() {
-		rules = append(rules, e.Name)
-	}
+	rules := r.ruleNames()
 	onto, devices := filepath.Join(r.src, "ontology"), filepath.Join(r.src, "devices")
-	all := []string{"lights", "air", "media", "comfort", "scenes", "timers", "agenda", "music", "habits", "glow", "temperament", "escalate"}
+	all := []string{"devices", "air", "comfort", "scenes", "timers", "agenda", "music", "habits", "glow", "temperament", "escalate"}
 	g, err := HomeGate(rules, onto, devices, all)
 	if err != nil {
 		t.Fatal(err)
@@ -406,9 +393,9 @@ func TestAHomesGateIsMadeFromTheRunningDirectorsRules(t *testing.T) {
 		t.Errorf("its tables: %d mild and %d lasting, the image's %d and %d", len(g.L.T.Mild), len(g.L.T.Lasting), len(r.T.Mild), len(r.T.Lasting))
 	}
 	for what, f := range map[string]func() (*Gate, error){
-		"a domain with no bridge": func() (*Gate, error) { return HomeGate(rules, onto, devices, append(all, "doors")) },
-		"no ontology's rules":     func() (*Gate, error) { return HomeGate([]string{"route[K=ask_lights]"}, onto, devices, all) },
-		"no ontology's source":    func() (*Gate, error) { return HomeGate(rules, t.TempDir(), devices, all) },
+		"a domain with no port": func() (*Gate, error) { return HomeGate(rules, onto, devices, append(all, "doors")) },
+		"no ontology's rules":   func() (*Gate, error) { return HomeGate([]string{"route[K=ask_lights]"}, onto, devices, all) },
+		"no ontology's source":  func() (*Gate, error) { return HomeGate(rules, t.TempDir(), devices, all) },
 	} {
 		if g, err := f(); err == nil || g != nil {
 			t.Errorf("%s: %v %v", what, g, err)
@@ -521,7 +508,7 @@ func TestWhatTakesMayName(t *testing.T) {
 	r := newRig(t)
 	why := func(takes map[string]string) string {
 		b := &Bridge{Offers: map[string]Offer{"REMOVE": {Deed: "remove", Class: "entry", Takes: takes}}}
-		return strings.Join(b.check(r.T, "", nil, map[string]bool{"summary": true}), "; ")
+		return strings.Join(b.check(r.T, nil, map[string]bool{"summary": true}), "; ")
 	}
 	if w := why(map[string]string{"summary": "what"}); strings.Contains(w, "takes") {
 		t.Errorf("CONTROL: %q", w)
@@ -587,14 +574,14 @@ func TestAProposalOfAFailedBeatIsNotCarriedOut(t *testing.T) {
 	}
 }
 
-// Her idea to remove something, from the director to the domain's own bridge: only when it is known what.
+// Her own deed on one particular thing (today her rules suggest a removal to a person first): only when it is known what.
 func TestHerRemovalIsOfWhatIsNamed(t *testing.T) {
 	r := newRig(t)
-	if _, err := r.Tell(nil, "idea(remove,entry)"); err != nil || len(r.carried) != 0 || len(r.said) != 1 || r.said[0].Why != "no what" {
+	if err := r.hers("remove", "entry", Frame{}, "a test", nil); err != nil || len(r.carried) != 0 || len(r.said) != 1 || r.said[0].Why != "no what" {
 		t.Errorf("nothing named: %v, carried %+v, said %+v", err, r.carried, r.said)
 	}
 	r.said = nil
-	if _, err := r.Tell(Frame{"what": "milk"}, "idea(remove,entry)"); err != nil || len(r.said) != 0 || len(r.carried) != 1 || r.carried[0].Frame["summary"] != "milk" {
+	if err := r.hers("remove", "entry", Frame{"what": "milk"}, "a test", nil); err != nil || len(r.said) != 0 || len(r.carried) != 1 || r.carried[0].Frame["summary"] != "milk" {
 		t.Errorf("milk: %v, carried %+v, said %+v", err, r.carried, r.said)
 	}
 }
@@ -639,19 +626,9 @@ func kitchenPackage(t *testing.T) Package {
 		}
 	}
 	k := Package{Name: "kitchen", Dir: filepath.Join(d, "dir"), Image: filepath.Join(d, "image")}
-	os.Remove(filepath.Join(k.Image, "image.lock")) // not shipped
-	bridge := filepath.Join(k.Dir, "bridge.yaml")
-	if b, err := os.ReadFile(bridge); err != nil {
+	os.Remove(filepath.Join(k.Image, "image.lock"))                                                         // not shipped
+	if err := os.WriteFile(filepath.Join(k.Dir, "host.yaml"), []byte(kitchenReadings), 0o644); err != nil { // the test's own
 		t.Fatal(err)
-	} else { // the test's own readings, whatever the checkout declares (none before 94b63e9; step from 119101b)
-		s := string(b)
-		if i := strings.Index(s, "\nreadings:"); i >= 0 {
-			s = s[:i+1]
-		}
-		s = regexp.MustCompile(`(wait_begun:.*frame: )\[minutes\]`).ReplaceAllString(s, "${1}[minutes, step]")
-		if err := os.WriteFile(bridge, []byte(s+kitchenReadings), 0o644); err != nil {
-			t.Fatal(err)
-		}
 	}
 	var err error
 	if k.SHA256, err = Digest(k); err != nil {
@@ -663,7 +640,7 @@ func kitchenPackage(t *testing.T) Package {
 func TestAPluginsOwnImageIsLoadedBesideHers(t *testing.T) {
 	r, _, asked := gateRig(t)
 	delete(r.Plugins, "kitchen") // not here yet
-	p, err := Load(r.T, kitchenPackage(t), "nina_ontology 2")
+	p, err := Load(r.T, kitchenPackage(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -675,10 +652,10 @@ func TestAPluginsOwnImageIsLoadedBesideHers(t *testing.T) {
 	if err := r.Add("music", p); err == nil || r.Plugins["music"] == p {
 		t.Errorf("it took her music's place: %v", err)
 	}
-	if o, err := r.Person("guest", "kitchen", "COOK", Frame{"recipe": "soup"}); err != nil || o.Status != "confirmed" || r.going("cooking") != 1 {
+	if o, err := r.Person("owner", "kitchen", "COOK", Frame{"recipe": "soup"}); err != nil || o.Status != "confirmed" || r.going("cooking") != 1 {
 		t.Errorf("cook: %+v %v, going %d", o, err, r.going("cooking"))
 	}
-	if len(*asked) == 0 || !strings.Contains(strings.Join(*asked, " "), "asked(begin,cooking) asker(guest)") {
+	if len(*asked) == 0 || !strings.Contains(strings.Join(*asked, " "), "asked(begin,cooking) asker(owner)") {
 		t.Errorf("her director was not asked: %q", *asked)
 	}
 	if o, err := r.Person("service", "kitchen", "STOP", nil); err != nil || o.Status != "declined" || r.going("cooking") != 1 {
@@ -696,7 +673,7 @@ func TestAPluginsPackageIsRefusedWithItsReason(t *testing.T) {
 		}
 		os.WriteFile(f, []byte(strings.Replace(string(x), a, b, 1)), 0o644)
 	}
-	if p, err := Load(r.T, kitchenPackage(t), "nina_ontology 2"); err != nil {
+	if p, err := Load(r.T, kitchenPackage(t)); err != nil {
 		t.Fatal("CONTROL: ", err)
 	} else {
 		p.M.Close()
@@ -705,21 +682,27 @@ func TestAPluginsPackageIsRefusedWithItsReason(t *testing.T) {
 		edit func(k *Package)
 		says string
 	}{
-		"no checksum":                   {func(k *Package) { k.SHA256 = "" }, "not the certified"},
-		"changed rules":                 {func(k *Package) { edit(filepath.Join(k.Image, "members", "kitchen", "ground.wire"), "E ", "E  ") }, "not the certified"},
-		"a changed sidecar":             {func(k *Package) { edit(filepath.Join(k.Image, "members", "kitchen", "sidecar.json"), "{", "{ ") }, "not the certified"},
-		"a changed bridge, still valid": {func(k *Package) { edit(filepath.Join(k.Dir, "bridge.yaml"), "cmd: pause", "cmd: stop") }, "not the certified"},
-		"changed intents":               {func(k *Package) { edit(filepath.Join(k.Dir, "intent.yaml"), "start cooking", "stop cooking") }, "not the certified"},
-		"changed tools":                 {func(k *Package) { edit(filepath.Join(k.Image, "tools.json"), "{", "{ ") }, "not the certified"},
-		"a changed manifest":            {func(k *Package) { edit(filepath.Join(k.Image, "image.json"), "{", "{ ") }, "not the certified"},
-		"no tools":                      {func(k *Package) { os.Remove(filepath.Join(k.Image, "tools.json")) }, "its files"},
-		"a path for a name":             {func(k *Package) { k.Name = "../kitchen" }, "not a domain's name"},
-		"no rules":                      {func(k *Package) { os.Remove(filepath.Join(k.Image, "members", "kitchen", "ground.wire")) }, "its files"},
-		"another ontology":              {func(k *Package) { edit(filepath.Join(k.Dir, "bridge.yaml"), "nina_ontology 2", "nina_ontology 1") }, "it speaks"},
-		"a class of its own":            {func(k *Package) { edit(filepath.Join(k.Dir, "bridge.yaml"), "class: cooking", "class: baking") }, "not one of her classes"},
-		"a command it has not":          {func(k *Package) { edit(filepath.Join(k.Dir, "bridge.yaml"), "cmd: start", "cmd: ignite") }, "no command"},
-		"an own command it lacks":       {func(k *Package) { edit(filepath.Join(k.Dir, "bridge.yaml"), "cmd: next", "cmd: skip") }, "no command"},
-		"another domain's bridge":       {func(k *Package) { edit(filepath.Join(k.Dir, "bridge.yaml"), "domain: kitchen", "domain: music") }, "it is"},
+		"no checksum":                 {func(k *Package) { k.SHA256 = "" }, "not the certified"},
+		"changed rules":               {func(k *Package) { edit(filepath.Join(k.Image, "members", "kitchen", "ground.wire"), "E ", "E  ") }, "not the certified"},
+		"a changed sidecar":           {func(k *Package) { edit(filepath.Join(k.Image, "members", "kitchen", "sidecar.json"), "{", "{ ") }, "not the certified"},
+		"a changed port, still valid": {func(k *Package) { edit(filepath.Join(k.Dir, "port.rows"), "h pause pause\n", "h pause stop\n") }, "not the certified"},
+		"changed intents":             {func(k *Package) { edit(filepath.Join(k.Dir, "intent.yaml"), "start cooking", "stop cooking") }, "not the certified"},
+		"changed tools":               {func(k *Package) { edit(filepath.Join(k.Image, "tools.json"), "{", "{ ") }, "not the certified"},
+		"a changed manifest":          {func(k *Package) { edit(filepath.Join(k.Image, "image.json"), "{", "{ ") }, "not the certified"},
+		"no tools":                    {func(k *Package) { os.Remove(filepath.Join(k.Image, "tools.json")) }, "its files"},
+		"a path for a name":           {func(k *Package) { k.Name = "../kitchen" }, "not a domain's name"},
+		"no rules":                    {func(k *Package) { os.Remove(filepath.Join(k.Image, "members", "kitchen", "ground.wire")) }, "its files"},
+		"host data she does not know": {func(k *Package) { edit(filepath.Join(k.Dir, "host.yaml"), "readings:", "offers: {}\nreadings:") }, "offers"},
+		"a host file added": {func(k *Package) {
+			os.Remove(filepath.Join(k.Dir, "host.yaml"))
+			k.SHA256, _ = Digest(*k)
+			os.WriteFile(filepath.Join(k.Dir, "host.yaml"), []byte(kitchenReadings), 0o644)
+		}, "not the certified"},
+		"a class of its own": {func(k *Package) {
+			edit(filepath.Join(k.Dir, "port.rows"), "h cooking exact cooking", "h cooking exact baking")
+		}, "not one of her classes"},
+		"a command it has not":    {func(k *Package) { edit(filepath.Join(k.Dir, "port.rows"), "h cook start", "h cook ignite") }, "no command"},
+		"an own command it lacks": {func(k *Package) { edit(filepath.Join(k.Dir, "port.rows"), "h next next", "h next skip") }, "no command"},
 	} {
 		k := kitchenPackage(t)
 		c.edit(&k)
@@ -728,7 +711,7 @@ func TestAPluginsPackageIsRefusedWithItsReason(t *testing.T) {
 				k.SHA256 = d
 			}
 		}
-		if p, err := Load(r.T, k, "nina_ontology 2"); err == nil || p != nil || !strings.Contains(err.Error(), c.says) {
+		if p, err := Load(r.T, k); err == nil || p != nil || !strings.Contains(err.Error(), c.says) {
 			t.Errorf("%s: %v", what, err)
 		}
 	}
@@ -741,14 +724,11 @@ func TestSkillsOfDomainsSheHasNotArePassedOver(t *testing.T) {
 	if err := os.CopyFS(filepath.Join(devices, "timers"), os.DirFS(filepath.Join(r.src, "devices", "timers"))); err != nil {
 		t.Fatal(err)
 	}
-	b, why, err := ReadSkills(r.T, filepath.Join(r.src, "ontology", "skills.yaml"), devices)
+	b, why, err := ReadDomains(r.T, devices)
 	if err != nil || len(why) > 0 || len(b) != 1 || b["timers"] == nil {
 		t.Errorf("%v %v %v", b, why, err)
 	}
-	var rules []string
-	for _, e := range r.dir.P.Defs() {
-		rules = append(rules, e.Name)
-	}
+	rules := r.ruleNames()
 	if _, err := HomeGate(rules, filepath.Join(r.src, "ontology"), devices, []string{"timers"}); err != nil {
 		t.Errorf("CONTROL: %v", err)
 	}
@@ -770,7 +750,7 @@ func TestOnlyWhatWasCheckedIsLoaded(t *testing.T) {
 		m.Close()
 		t.Fatal("CONTROL: the runtime did not read the member's own tools.json")
 	}
-	p, err := Load(r.T, k, "nina_ontology 2")
+	p, err := Load(r.T, k)
 	if err != nil {
 		t.Fatal("an unchecked file was loaded: ", err)
 	}
@@ -861,10 +841,7 @@ func TestBeginsThatFailInAnyOrder(t *testing.T) {
 // The home's gate off, a plugin installed: the plugin's requests are asked of the director, the home's never are.
 func TestOnlyPluginsAreAsked(t *testing.T) {
 	r := newRig(t)
-	var rules []string
-	for _, e := range r.dir.P.Defs() {
-		rules = append(rules, e.Name)
-	}
+	rules := r.ruleNames()
 	g, err := PluginsOnly(rules, filepath.Join(r.src, "ontology"), []string{"music", "home_music", "kitchen_lights"})
 	if err != nil {
 		t.Fatal(err)
@@ -877,7 +854,7 @@ func TestOnlyPluginsAreAsked(t *testing.T) {
 		}
 		return r.D.Question(atoms...)
 	})
-	p, err := Load(g.L.T, kitchenPackage(t), "nina_ontology 2")
+	p, err := Load(g.L.T, kitchenPackage(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -910,7 +887,7 @@ func TestOnlyPluginsAreAsked(t *testing.T) {
 		}
 	}
 	home("the director well")
-	if o, err := g.L.Person("guest", "kitchen", "COOK", Frame{"recipe": "soup"}); err != nil || o.Status != "confirmed" || asked == 0 {
+	if o, err := g.L.Person("owner", "kitchen", "COOK", Frame{"recipe": "soup"}); err != nil || o.Status != "confirmed" || asked == 0 {
 		t.Errorf("CONTROL: the plugin's own request was not asked and done: %+v %v, %d questions", o, err, asked)
 	}
 	if o, err := g.L.Person("service", "kitchen", "STOP", nil); err != nil || o.Status != "declined" {
@@ -935,15 +912,6 @@ func TestPluginsOnlyNeedsItsOntology(t *testing.T) {
 	}
 }
 
-// With no skills.yaml (retired: every domain carries its own bridge.yaml), the bridge files alone.
-func TestReadSkillsWithNoSkillsFile(t *testing.T) {
-	dir := t.TempDir()
-	got, _, err := ReadSkills(&Tables{}, filepath.Join(dir, "skills.yaml"), dir)
-	if err != nil || len(got) != 0 {
-		t.Fatalf("got %v, %v; want no bridges and no error", got, err)
-	}
-}
-
 // A plugin turned off is taken away: its cooking is over for her director, its verbs reach nothing, its runtime is
 // closed; added again (turned on), it works as before. Her own domains are never taken away.
 func TestAPluginTakenAwayLeavesNothingGoing(t *testing.T) {
@@ -951,7 +919,7 @@ func TestAPluginTakenAwayLeavesNothingGoing(t *testing.T) {
 	delete(r.Plugins, "kitchen")
 	load := func() *Plugin {
 		t.Helper()
-		p, err := Load(r.T, kitchenPackage(t), "nina_ontology 2")
+		p, err := Load(r.T, kitchenPackage(t))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1002,7 +970,7 @@ func TestAPluginTakenAwayLeavesNothingGoing(t *testing.T) {
 func TestTheHostIsToldWhatTheRulesDid(t *testing.T) {
 	r, _, _ := gateRig(t)
 	delete(r.Plugins, "kitchen")
-	p, err := Load(r.T, kitchenPackage(t), "nina_ontology 2")
+	p, err := Load(r.T, kitchenPackage(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1043,16 +1011,10 @@ func TestTheHostIsToldWhatTheRulesDid(t *testing.T) {
 			t.Errorf("%s: told %q, want %q", c.verb, told, c.want)
 		}
 	}
-	b, err := os.ReadFile(filepath.Join(kitchenPackage(t).Dir, "bridge.yaml"))
-	if err != nil {
-		t.Fatal(err)
-	}
 	for tool, ok := range map[string]bool{"kitchen_told": true, "a/b": false} {
-		dir := t.TempDir()
-		os.WriteFile(filepath.Join(dir, "bridge.yaml"), append(b, "told: {tool: "+tool+"}\n"...), 0o644)
-		k, _ := os.ReadFile(filepath.Join(kitchenPackage(t).Dir, "intent.yaml"))
-		os.WriteFile(filepath.Join(dir, "intent.yaml"), k, 0o644)
-		got, why, err := ReadBridge(r.T, dir, "nina_ontology 2")
+		dir := kitchenPackage(t).Dir
+		os.WriteFile(filepath.Join(dir, "host.yaml"), []byte(kitchenReadings+"told: {tool: "+tool+"}\n"), 0o644)
+		got, why, err := ReadDomain(r.T, "kitchen", dir)
 		if err != nil {
 			t.Fatal(err)
 		}

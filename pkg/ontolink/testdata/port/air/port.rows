@@ -4,7 +4,7 @@ E offering offered does fits told_by usual persons filled runs
 E owning own passes drafts runs
 E replaying replayed replays
 E naming notion stands_for
-E reporting report gives raises shows proposes happened opens_wait
+E reporting report reports gives raises shows proposes happened opens_wait
 E noting command notes
 E observing sensor measures
 T offered verb base
@@ -54,6 +54,8 @@ H proposes
 H raises
 H replays
 h *replayed
+H reports
+h *report
 H runs
 H shows
 H stands_for

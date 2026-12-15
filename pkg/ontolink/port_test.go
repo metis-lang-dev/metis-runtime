@@ -58,10 +58,8 @@ func TestAPortSaysWhatTheBridgeSaid(t *testing.T) {
 					t.Errorf("%s:\n port   %+v\n bridge %+v", what, port, bridge)
 				}
 			}
-			for n, r := range b.Reports { // a report that means nothing to her need not be named; its values have no order
-				if slices.Sort(r.Frame); reflect.ValueOf(r).IsZero() {
-					delete(b.Reports, n)
-				}
+			for _, r := range b.Reports { // its values have no order
+				slices.Sort(r.Frame)
 			}
 			same("offers", p.Offers, b.Offers)
 			same("own", p.Own, b.Own)

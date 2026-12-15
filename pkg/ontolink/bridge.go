@@ -8,6 +8,7 @@
 package ontolink
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -198,11 +199,8 @@ func sorted[V any](m map[string]V) []string {
 }
 
 // check: the reasons a bridge is refused; none when it is accepted.
-func (b *Bridge) check(t *Tables, speaks string, verbs, slots map[string]bool) []string {
+func (b *Bridge) check(t *Tables, verbs, slots map[string]bool) []string {
 	var why []string
-	if speaks != "" && b.Ontology != speaks && b.Ontology != spoken {
-		why = append(why, fmt.Sprintf("it speaks '%s', this Nina has '%s'", b.Ontology, speaks))
-	}
 	usable := map[string]bool{}
 	for _, n := range sorted(b.Concepts) {
 		c := b.Concepts[n]
@@ -323,94 +321,74 @@ func intentOf(dir string) (verbs, slots map[string]bool, err error) {
 	return verbs, slots, nil
 }
 
-// ReadBridge reads a plugin's bridge.yaml and checks it as an install would. speaks: this Nina's ontology
-// ("nina_ontology 2"); "" not to check it.
-func ReadBridge(t *Tables, dir, speaks string) (*Bridge, []string, error) {
-	var b Bridge
-	raw, err := os.ReadFile(filepath.Join(dir, "bridge.yaml"))
-	if err != nil {
-		return nil, nil, err
+// Host is what is the plugin's host's and no term of hers: the tools of its own module that give what its rules read,
+// and that are told what they did (host.yaml, beside its port; most domains have none).
+type Host struct {
+	Readings *Readings `yaml:"readings"`
+	Told     *Told     `yaml:"told"`
+}
+
+// ReadDomain reads what a domain says of itself: its port's rows (port.rows, written by `metisc --rows port.llp`), its
+// verbs (intent.yaml) and its host.yaml, and checks it against this director's ontology as an install would. The
+// reasons it is refused, or none. A bridge.yaml is no longer read: the rows took its place.
+func ReadDomain(t *Tables, name, dir string) (*Bridge, []string, error) {
+	rows, err := os.ReadFile(filepath.Join(dir, "port.rows"))
+	if os.IsNotExist(err) {
+		if _, old := os.Stat(filepath.Join(dir, "bridge.yaml")); old == nil {
+			return nil, []string{"it has a bridge.yaml, which is no longer read: write its port.llp (nina-narratives ontology/port)"}, nil
+		}
 	}
-	if err := yaml.Unmarshal(raw, &b); err != nil {
+	if err != nil {
 		return nil, nil, err
 	}
 	verbs, slots, err := intentOf(dir)
 	if err != nil {
 		return nil, nil, err
 	}
-	b.Verbs = verbs
-	return &b, b.check(t, speaks, verbs, slots), nil
-}
-
-// ReadSkills reads ontology/skills.yaml: the composition's own skills as deeds on classes. Each becomes a bridge whose
-// plugin is the domain; its host carries the deeds out. devices: the composition's folder, for each domain's verbs, and
-// for the bridge.yaml of each domain that has one (it is checked as any bridge is). A domain with both is an error:
-// one of them would be wrong. With no skills file, the bridge.yaml files alone.
-func ReadSkills(t *Tables, file, devices string) (map[string]*Bridge, []string, error) {
-	var doc map[string]yaml.Node
-	raw, err := os.ReadFile(file)
+	b, err := ReadPort(name, string(rows), verbs)
+	if err != nil {
+		return nil, []string{"its port: " + err.Error()}, nil
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "host.yaml"))
 	switch {
-	case os.IsNotExist(err): // every domain carries its own bridge.yaml (nina-narratives' round 4 retired skills.yaml)
+	case os.IsNotExist(err):
 	case err != nil:
 		return nil, nil, err
 	default:
-		if err := yaml.Unmarshal(raw, &doc); err != nil {
-			return nil, nil, err
+		var h Host
+		d := yaml.NewDecoder(bytes.NewReader(raw))
+		d.KnownFields(true)
+		if err := d.Decode(&h); err != nil {
+			return nil, nil, fmt.Errorf("host.yaml: %w", err)
+		}
+		b.Readings, b.Told = h.Readings, h.Told
+	}
+	return b, b.check(t, verbs, slots), nil
+}
+
+// ReadDomains reads every domain of a composition that has a port (or still a bridge.yaml, which is refused). Each
+// one's host carries its deeds out.
+func ReadDomains(t *Tables, devices string) (map[string]*Bridge, []string, error) {
+	out, why := map[string]*Bridge{}, []string{}
+	dirs := map[string]bool{}
+	for _, f := range []string{"port.rows", "bridge.yaml"} {
+		hits, _ := filepath.Glob(filepath.Join(devices, "*", f))
+		for _, h := range hits {
+			dirs[filepath.Dir(h)] = true
 		}
 	}
-	out, why := map[string]*Bridge{}, []string{}
-	own, _ := filepath.Glob(filepath.Join(devices, "*", "bridge.yaml"))
-	for _, f := range own {
-		dir := filepath.Dir(f)
+	for _, dir := range sorted(dirs) {
 		dom := filepath.Base(dir)
-		if _, both := doc[dom]; both {
-			return nil, nil, fmt.Errorf("%s has a bridge.yaml and an entry in %s: one of them would be wrong", dom, filepath.Base(file))
-		}
-		b, no, err := ReadBridge(t, dir, "")
+		b, no, err := ReadDomain(t, dom, dir)
 		if err != nil {
 			return nil, nil, fmt.Errorf("%s: %w", dom, err)
 		}
 		for _, w := range no {
 			why = append(why, dom+": "+w)
 		}
-		if b.Domain != dom {
-			why = append(why, fmt.Sprintf("%s: its bridge says it is %s", dom, b.Domain))
+		if b != nil {
+			out[dom] = b
 		}
-		out[dom] = b
-	}
-	for _, dom := range sorted(doc) {
-		if _, err := os.Stat(filepath.Join(devices, dom)); os.IsNotExist(err) {
-			continue // a skill of a domain this composition has not (the persona alone); HomeGate refuses one it has and cannot read
-		}
-		n := doc[dom]
-		b := &Bridge{Plugin: dom, Domain: dom, Offers: map[string]Offer{}, Own: map[string]Own{}}
-		if n.Kind == yaml.ScalarNode {
-			b.Kind = n.Value
-		} else {
-			for i := 0; i+1 < len(n.Content); i += 2 {
-				verb, v := n.Content[i].Value, n.Content[i+1] // .Value: a bare ON or OFF stays the text it is
-				if v.Kind == yaml.ScalarNode {
-					b.Own[verb] = Own{Effects: "state"} // reads
-					continue
-				}
-				if len(v.Content) != 2 {
-					why = append(why, fmt.Sprintf("%s %s: not a deed and a class", dom, verb))
-					continue
-				}
-				b.Offers[verb] = Offer{Deed: v.Content[0].Value, Class: v.Content[1].Value}
-			}
-		}
-		verbs, slots, err := intentOf(filepath.Join(devices, dom))
-		if err != nil {
-			return nil, nil, err
-		}
-		b.Verbs = verbs
-		for _, w := range b.check(t, "", verbs, slots) {
-			if !strings.Contains(w, "is offered twice") { // a skill may have several verbs for one deed (a frame tells them apart)
-				why = append(why, dom+": "+w)
-			}
-		}
-		out[dom] = b
 	}
 	return out, why, nil
 }

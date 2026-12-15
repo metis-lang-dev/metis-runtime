@@ -16,24 +16,28 @@ import (
 // Package is a plugin's rules as they are installed: built apart from hers, as the plugin's own image, and run on a
 // Metis runtime of its own in her process. She never compiles them and never links them into her composition.
 type Package struct {
-	Name   string // the plugin's domain: its name in the image and in its bridge
-	Dir    string // its bridge.yaml and intent.yaml
+	Name   string // the plugin's domain: its name in the image
+	Dir    string // its port.rows and intent.yaml, and its host.yaml when it has one
 	Image  string // its image: image.json, tools.json and members/<name>
 	SHA256 string // Digest of it, as its owner certified it (pinned outside the plugin: in its marketplace)
 }
 
 // imageFiles are the files of a plugin's image that the runtime reads. image.lock is not one of them: it names the
 // folders it was built in, so it differs between two builds of the same rules, and it is not shipped.
-func imageFiles(name string) []string {
-	return []string{"image.json", "tools.json", "members/" + name + "/ground.wire", "members/" + name + "/sidecar.json"}
+func imageFiles(k Package) []string {
+	m, wire := "members/"+k.Name+"/", "ground.wire"
+	if _, err := os.Stat(filepath.Join(k.Image, filepath.FromSlash(m+"rules.wire"))); err == nil {
+		wire = "rules.wire" // carried as its rules (metis-lang spec/21 §5)
+	}
+	return []string{"image.json", "tools.json", m + wire, m + "sidecar.json"}
 }
 
-// Digest is the checksum of a package: the image's files the runtime reads, and the bridge and intents, which decide
+// Digest is the checksum of a package: the image's files the runtime reads, and the port and intents, which decide
 // what each request means. An image's folder is named by its hash, but nothing compares that name with the files:
 // this does. It is the same wherever the image was built.
 func Digest(k Package) (string, error) { return digest(k, "") }
 
-// digest also copies what it read into the folder to, when one is given (the image in image/, the bridge and intents
+// digest also copies what it read into the folder to, when one is given (the image in image/, the port and intents
 // in dir/). Only that copy is loaded, so what runs is what was checked: not a file changed after the check, nor one
 // the check does not read (a member's own tools.json would be taken before the image's).
 func digest(k Package, to string) (string, error) {
@@ -57,12 +61,16 @@ func digest(k Package, to string) (string, error) {
 		}
 		return os.WriteFile(out, b, 0o600)
 	}
-	for _, f := range imageFiles(k.Name) {
+	for _, f := range imageFiles(k) {
 		if err := add(k.Image, "image", f); err != nil {
 			return "", err
 		}
 	}
-	for _, f := range []string{"bridge.yaml", "intent.yaml"} {
+	says := []string{"port.rows", "intent.yaml"}
+	if _, err := os.Stat(filepath.Join(k.Dir, "host.yaml")); err == nil {
+		says = append(says, "host.yaml")
+	}
+	for _, f := range says {
 		if err := add(k.Dir, "dir", f); err != nil {
 			return "", err
 		}
@@ -70,10 +78,9 @@ func digest(k Package, to string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-// Load checks a plugin's package and opens it on its own runtime. speaks is this Nina's ontology ("nina_ontology 2").
-// It is refused, with every reason, when it is not the certified package, its bridge does not fit her ontology,
-// or its bridge names a command its rules do not take.
-func Load(t *Tables, k Package, speaks string) (*Plugin, error) {
+// Load checks a plugin's package and opens it on its own runtime. It is refused, with every reason, when it is not the
+// certified package, when what its port says does not fit her ontology, or when it names a command its rules do not take.
+func Load(t *Tables, k Package) (*Plugin, error) {
 	tmp, err := os.MkdirTemp("", "nina-plugin-")
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", k.Name, err)
@@ -86,12 +93,12 @@ func Load(t *Tables, k Package, speaks string) (*Plugin, error) {
 	if k.SHA256 == "" || !strings.EqualFold(got, k.SHA256) {
 		return nil, fmt.Errorf("%s: it is not the certified package (sha256 %s, want %q)", k.Name, got, k.SHA256)
 	}
-	b, why, err := ReadBridge(t, filepath.Join(tmp, "dir"), speaks)
+	b, why, err := ReadDomain(t, k.Name, filepath.Join(tmp, "dir"))
 	if err != nil {
-		return nil, fmt.Errorf("%s: its bridge: %w", k.Name, err)
+		return nil, fmt.Errorf("%s: what it says of itself: %w", k.Name, err)
 	}
-	if b.Domain != k.Name {
-		why = append(why, fmt.Sprintf("its bridge says it is %q", b.Domain))
+	if b == nil {
+		return nil, fmt.Errorf("%s: %s", k.Name, strings.Join(why, "; "))
 	}
 	m, err := portlink.Open(k.Name, filepath.Join(tmp, "image", "members", k.Name))
 	if err != nil {

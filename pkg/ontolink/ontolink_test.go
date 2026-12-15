@@ -96,6 +96,14 @@ func open(t *testing.T, name, members string) *portlink.Member {
 	return m
 }
 
+// ruleNames: the names of the director's events that the tables are read from, as metishome's GateOf gives them.
+func (r *rig) ruleNames() (out []string) {
+	for e := range r.dir.P.Every(ofOntology) {
+		out = append(out, e.Name)
+	}
+	return out
+}
+
 func newRig(t *testing.T) *rig {
 	t.Helper()
 	src, home, kitchen := images(t)
@@ -108,9 +116,9 @@ func newRig(t *testing.T) *rig {
 	r.World = func(Frame) []string { return r.readings }
 	r.Carry = func(p Proposal) { r.carried = append(r.carried, p) }
 	r.Say = func(s Said) { r.said = append(r.said, s) }
-	b, why, err := ReadBridge(tb, filepath.Join(src, "plugins", "kitchen"), "nina_ontology 2")
+	b, why, err := ReadDomain(tb, "kitchen", filepath.Join(src, "plugins", "kitchen"))
 	if err != nil || len(why) > 0 {
-		t.Fatalf("the kitchen's bridge: %v %v", err, why)
+		t.Fatalf("the kitchen's port: %v %v", err, why)
 	}
 	r.Plugins["kitchen"] = &Plugin{Bridge: b, M: r.kitchen, Report: func(string) Frame { return Frame{"minutes": "20"} },
 		Readings: func(verb string, f Frame) []string {
@@ -123,7 +131,7 @@ func newRig(t *testing.T) *rig {
 			}
 			return append(out, "lacking_some")
 		}}
-	skills, why, err := ReadSkills(tb, filepath.Join(src, "ontology", "skills.yaml"), filepath.Join(src, "devices"))
+	skills, why, err := ReadDomains(tb, filepath.Join(src, "devices"))
 	if err != nil || len(why) > 0 {
 		t.Fatalf("her skills: %v %v", err, why)
 	}
@@ -197,40 +205,42 @@ func TestTheTablesAreTheImages(t *testing.T) {
 
 func TestHerSkillsAreDeedsOnClasses(t *testing.T) {
 	r := newRig(t)
-	n := 0
-	for _, p := range r.Plugins {
-		if p.M == nil {
-			n += len(p.Bridge.Offers)
+	for name, p := range r.Plugins {
+		if p.M == nil && len(p.Bridge.Offers)+len(p.Bridge.Own) == 0 && p.Bridge.Kind != "replays" {
+			t.Errorf("%s says nothing", name)
 		}
 	}
-	if o := r.Plugins["lights"].Bridge.Offers; n != 41 || o["ON"].Deed != "begin" || o["OFF"].Deed != "end" {
-		t.Errorf("%d verbs as deeds; the lights' ON and OFF: %+v", n, o)
+	if o := r.Plugins["devices"].Bridge.Offers; o["ON"].Deed != "begin" || o["OFF"].Deed != "end" || o["ON"].Class != "lighting" {
+		t.Errorf("the devices' ON and OFF: %+v", o)
 	}
-	if r.Plugins["habits"].Bridge.Kind != "replays" || r.Plugins["comfort"].Bridge.Kind != "reads" {
-		t.Errorf("habits %q, comfort %q", r.Plugins["habits"].Bridge.Kind, r.Plugins["comfort"].Bridge.Kind)
+	if r.Plugins["habits"].Bridge.Kind != "replays" || r.Plugins["comfort"].Bridge.Own["QUERY"].Effects != "state" {
+		t.Errorf("habits %q, comfort %+v", r.Plugins["habits"].Bridge.Kind, r.Plugins["comfort"].Bridge)
 	}
 }
 
-func TestABridgeIsRefusedWithItsReason(t *testing.T) {
+// The compiler refused all of these where the plugin was built (nina-narratives ontology/port). Here they are refused
+// again, by the tables of the director that is running: it may have another ontology than the plugin was built against.
+func TestAPortIsRefusedWithItsReason(t *testing.T) {
 	r := newRig(t)
 	dir := filepath.Join(r.src, "plugins", "kitchen")
-	orig, _ := os.ReadFile(filepath.Join(dir, "bridge.yaml"))
-	defer os.WriteFile(filepath.Join(dir, "bridge.yaml"), orig, 0o644)
+	orig, _ := os.ReadFile(filepath.Join(dir, "port.rows"))
+	defer os.WriteFile(filepath.Join(dir, "port.rows"), orig, 0o644)
 	for _, c := range [][3]string{
-		{"ontology: nina_ontology 2", "ontology: nina_ontology 1", "it speaks"},
-		{"class: cooking, labels: {en: {pref: cooking", "class: baking, labels: {en: {pref: cooking", "not one of her classes"},
-		{"cooking:    {match: exact,", "cooking:    {match: close,", "none of its concepts is that class"},
-		{"{deed: begin,  class: cooking, cmd: start,  about: recipe}", "{deed: begin,  class: rain, cmd: start}", "does not apply"},
-		{"{deed: begin,  class: cooking, cmd: start,  about: recipe}", "{deed: begin,  class: bathing, cmd: start}", "not marked"},
-		{"  PAUSE:  {deed: pause,  class: cooking, cmd: pause}\n", "", "neither offered nor its own"},
-		{"readings: [\"coming(cooking)\"]", "readings: [\"arriving(cooking)\"]", "not an atom of her ontology"},
-		{"idea: [begin, timer]", "idea: [begin, rain]", "not a deed that applies"},
+		{"h cooking exact cooking", "h cooking exact baking", "not one of her classes"},
+		{"h cooking exact cooking", "h cooking close cooking", "none of its concepts is that class"},
+		{"h cook begin cooking", "h cook begin rain", "does not apply"},
+		{"h cook begin cooking", "h cook begin bathing", "not marked"},
+		{"h pause pause cooking\n", "", "it is no deed of hers"},
+		{"h *own\nh next\n", "h *own\n", "it is no deed of hers"},
+		{"h lacking coming cooking", "h lacking arriving cooking", "not an atom of her ontology"},
+		{"h wait_begun begin timer", "h wait_begun begin rain", "not a deed that applies"},
+		{"H measures", "H senses", "another port.llp"},
 	} {
 		if !strings.Contains(string(orig), c[0]) {
-			t.Fatalf("CONTROL: %q is not in the bridge", c[0])
+			t.Fatalf("CONTROL: %q is not in the port", c[0])
 		}
-		os.WriteFile(filepath.Join(dir, "bridge.yaml"), []byte(strings.Replace(string(orig), c[0], c[1], 1)), 0o644)
-		_, why, err := ReadBridge(r.T, dir, "nina_ontology 2")
+		os.WriteFile(filepath.Join(dir, "port.rows"), []byte(strings.Replace(string(orig), c[0], c[1], 1)), 0o644)
+		_, why, err := ReadDomain(r.T, "kitchen", dir)
 		if err != nil || !strings.Contains(strings.Join(why, "; "), c[2]) {
 			t.Errorf("%q: wanted a refusal saying %q, got %v %v", c[1], c[2], why, err)
 		}
