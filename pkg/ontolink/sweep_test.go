@@ -79,3 +79,18 @@ func TestEverythingThereIsAskedOnce(t *testing.T) {
 		t.Errorf("CONTROL: rules with no asked_all: %v", err)
 	}
 }
+
+// WHAT A DEVICE KEEPS IS HER PORT'S (nina-narratives port/her.rows: kept, activity's kept block, generated from the
+// plugins' ports): airing and lighting are kept, so the world says in every place whether one goes on. CONTROL: a
+// timer is loose (no device keeps it).
+func TestWhatADeviceKeepsIsHerTables(t *testing.T) {
+	r := newRig(t)
+	for _, c := range []string{"airing", "lighting"} {
+		if !r.T.Kept[c] {
+			t.Errorf("%s is not kept: %v", c, r.T.Kept)
+		}
+	}
+	if r.T.Kept["timer"] || r.T.Kept["occurrence"] {
+		t.Errorf("CONTROL: a loose class is kept: %v", r.T.Kept)
+	}
+}

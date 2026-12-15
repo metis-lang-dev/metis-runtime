@@ -34,6 +34,10 @@ type Tables struct {
 	Classes  map[string]bool
 	Preds    map[string]bool   // every atom name of hers the director's image declares (its sidecar's preds, not its routing)
 	Above    map[string]string // class → the class one step above it (her port's sub_class rows: for finding who offers, never for permission)
+	// Kept: her occurrences a device keeps (her port's kept rows: nina-narratives activity's kept block, generated from
+	// the plugins' ports). In every place the world knows, each is going_on or still (influence: family going): still
+	// unless something there reports it going on. None in an ontology before it.
+	Kept map[string]bool
 	// Pruned: her classes the image dropped because no plugin's port reaches them (metis-lang spec 21 §11, the
 	// director's sidecar "pruned"). Not one of Classes; a walk over Above never starts from one or passes through one:
 	// nothing here does it, and it is never judged as the class above it
@@ -144,6 +148,12 @@ func TablesOf(rules []string, director, ontology string) (*Tables, error) {
 	}
 	if len(t.Above) == 0 {
 		return nil, fmt.Errorf("her own port states no sub_class: her class tree (ontology/port/her.llp)")
+	}
+	t.Kept = map[string]bool{}
+	for _, r := range her.Row("kept") {
+		if len(r) == 1 {
+			t.Kept[r[0]] = true
+		}
 	}
 	preds, err := PredsOf(director)
 	if err != nil {
