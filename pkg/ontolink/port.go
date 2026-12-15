@@ -30,6 +30,51 @@ var portRows = map[string]int{"does": 3, "fits": 1, "passes": 1, "replays": 1, "
 var adapterRows = map[string]int{"reads": 2, "hosted": 1, "by": 3, "reads_as": 3, "signs": 2, "provides": 2,
 	"reaches": 2, "known_as": 2}
 
+// Rows are a port's rows: each predicate's, each row its cells as written.
+type Rows map[string][][]string
+
+// Row is the predicate's rows whose first cells are the given ones (all of them for none), each the rest of its cells.
+func (r Rows) Row(pred string, first ...string) [][]string {
+	var out [][]string
+	for _, x := range r[pred] {
+		if len(x) >= len(first) && slices.Equal(x[:len(first)], first) {
+			out = append(out, x[len(first):])
+		}
+	}
+	return out
+}
+
+// ReadRows reads any program's rows (metisc --rows: what it says under its interfaces), whole: a port of hers that is
+// no plugin's (nina-narratives ontology/port/her.llp) is read so, where ReadPort reads a plugin's and asks for its
+// port.llp's rows. Every row as written, one over a member yet to come (`*t`) too. Her host reads her words here,
+// never in her sources.
+func ReadRows(text string) (Rows, error) {
+	lines := strings.Split(strings.TrimRight(text, "\n"), "\n")
+	for len(lines) > 0 && strings.HasPrefix(lines[0], "#") {
+		lines = lines[1:]
+	}
+	if len(lines) == 0 || (lines[0] != "W 1" && lines[0] != "W 2") {
+		return nil, fmt.Errorf("no rows: the first line is not `W 1` (metisc --rows)")
+	}
+	out, pred := Rows{}, ""
+	for i, l := range lines[1:] {
+		f := strings.Fields(l)
+		switch {
+		case len(f) == 0:
+		case f[0] == "E" || f[0] == "T":
+			pred = ""
+		case f[0] == "H" && len(f) == 2:
+			pred = f[1]
+			out[pred] = nil
+		case f[0] == "h" && pred != "" && len(f) > 1:
+			out[pred] = append(out[pred], f[1:])
+		default:
+			return nil, fmt.Errorf("line %d: %q is no line of rows", i+2, l)
+		}
+	}
+	return out, nil
+}
+
 // readRows: each predicate's rows. A row over a type's members yet to come (`*t`, metis-lang spec 21 §3) stands for
 // every member of t: is_a's (`*ha_fan airing`: every ha_fan is an airing) say what class of hers each of the plugin's
 // device types is, and a cell `*t` elsewhere is read as that class (classOf). A row whose first cell is such a member
