@@ -17,7 +17,7 @@ func TestParseTermRoundTrips(t *testing.T) {
 	if !reflect.DeepEqual(x, Term{"pursuing", []string{"wish", "temperature", "fair"}}) {
 		t.Fatalf("spaces: %+v", x)
 	}
-	for _, bad := range []string{"", "(a)", "p(a", "p(a,)", "p(q(a))", "p)"} {
+	for _, bad := range []string{"", "(a)", "p(a", "p(a,)", "p(q(a))", "p)", "p()", "a b(c)", "a b"} {
 		if _, ok := ParseTerm(bad); ok {
 			t.Fatalf("%q read as a term", bad)
 		}

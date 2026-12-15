@@ -62,17 +62,14 @@ func ParseTerm(s string) (Term, bool) {
 		}
 		return Term{Pred: s}, true
 	}
-	if i == 0 || !strings.HasSuffix(s, ")") {
+	if i == 0 || !strings.HasSuffix(s, ")") || strings.ContainsAny(s[:i], "), ") {
 		return Term{}, false
 	}
 	inner := s[i+1 : len(s)-1]
-	if strings.ContainsAny(inner, "()") {
+	if inner == "" || strings.ContainsAny(inner, "()") { // "p()" is no term: a bare name is written "p"
 		return Term{}, false
 	}
 	t := Term{Pred: s[:i]}
-	if inner == "" {
-		return t, true
-	}
 	for _, a := range strings.Split(inner, ",") {
 		a = strings.TrimSpace(a)
 		if a == "" {
