@@ -41,6 +41,9 @@ func opened(t *testing.T, o Options, domain string) (*Service, func() []whyRef) 
 }
 
 // openedWith: opened, prep given the home's root once its domains are built (a host binding file beside them).
+// beforeBuild, when set, changes the copied narratives before the composition is built (a test sets it and clears it)
+var beforeBuild func(root string)
+
 func openedWith(t *testing.T, o Options, domain string, prep func(root string)) (*Service, func() []whyRef) {
 	t.Helper()
 	t.Setenv("METIS_HOME_HA", "")
@@ -62,6 +65,9 @@ func openedWith(t *testing.T, o Options, domain string, prep func(root string)) 
 			if out, err := exec.Command("cp", "-rL", filepath.Join(nar, x[0]), filepath.Join(root, x[1])).CombinedOutput(); err != nil {
 				t.Fatalf("%v: %s", err, out)
 			}
+		}
+		if beforeBuild != nil {
+			beforeBuild(root)
 		}
 		c := exec.Command(mc, "build", ".")
 		c.Dir = filepath.Join(root, "domains")

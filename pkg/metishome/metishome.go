@@ -213,6 +213,14 @@ func Open(o Options) (*Service, error) {
 		s.o.Gate, dg, own = g, g, true
 	}
 	if own {
+		// the classes her image dropped (metis-lang spec 21 §11): the gate's tables leave them, so no walk climbs from one
+		if p, ok := dg.(Pruner); ok {
+			pruned, err := s.directorPruned()
+			if err != nil {
+				return nil, fmt.Errorf("the gate: %w", err)
+			}
+			p.Prune(pruned)
+		}
 		if err := s.checkKeeps(dg); err != nil {
 			return nil, err
 		}

@@ -1,7 +1,10 @@
 package metishome
 
 import (
+	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"sort"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
@@ -57,6 +60,36 @@ func (s *Service) sentence(rule string) string {
 }
 
 // directorRules are the running director's ground rules, by name.
+// Pruner: a gate that takes the classes the director's image dropped (metis-lang spec 21 §11, its sidecar's "pruned"):
+// they are not hers in this home, and no request is judged as a class above one. Open gives them before any call.
+type Pruner interface {
+	Prune(classes []string)
+}
+
+// directorPruned: the classes the director's image dropped, from its bundle's sidecar (none when it lists none).
+func (s *Service) directorPruned() ([]string, error) {
+	if s.tick == nil || s.tick.Dir == nil {
+		return nil, nil
+	}
+	a := s.tick.D.Agents[s.tick.Dir.Name]
+	if a == nil || a.D.Bundle == "" {
+		return nil, nil
+	}
+	raw, err := os.ReadFile(filepath.Join(a.D.Bundle, "sidecar.json"))
+	if os.IsNotExist(err) {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+	var sc struct {
+		Pruned []string `json:"pruned"`
+	}
+	if err := json.Unmarshal(raw, &sc); err != nil {
+		return nil, fmt.Errorf("the director's sidecar: %w", err)
+	}
+	return sc.Pruned, nil
+}
+
 func (s *Service) directorRules() ([]string, error) {
 	if s.tick == nil || s.tick.Dir == nil {
 		return nil, fmt.Errorf("the home has no director (it is not a composition)")

@@ -355,6 +355,16 @@ func Bound(rule, variable string) (string, bool) {
 // the running director's rules, each domain's port from devices. Every
 // domain in domains must have one: one without would have all its requests declined. A bridge that is refused is an
 // error, with its reasons.
+// Prune: the classes the director's image dropped are not hers here (metis-lang spec 21 §11): metishome.Open gives
+// them from the director's sidecar before any call (metishome.Pruner).
+var _ metishome.Pruner = (*Gate)(nil)
+
+func (g *Gate) Prune(classes []string) {
+	g.L.mu.Lock()
+	defer g.L.mu.Unlock()
+	g.L.T.Prune(classes)
+}
+
 func HomeGate(rules []string, ontology, devices string, domains []string) (*Gate, error) {
 	t, err := TablesOf(rules, ontology)
 	if err != nil {
