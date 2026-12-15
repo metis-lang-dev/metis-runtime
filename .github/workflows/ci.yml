@@ -5,7 +5,7 @@ on:
   pull_request:
 
 env:
-  METIS_LANG_COMMIT: 79a0944d07117d071915ccd3abb9fce50916a650   # a link marked `@first` goes before the stage's other links; `@w` on a link (spec 06 §4)
+  METIS_LANG_COMMIT: 9472496ddf9791c3badad3a0d92cc82547af2745   # the matcher: an indexed join, and a change marks only the rules that read it (speed, s-bc9a6dee)
 
 jobs:
   go:
