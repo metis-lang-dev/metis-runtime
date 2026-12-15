@@ -941,6 +941,16 @@ func (t *Tick) stopTick(afterBeats bool) {
 
 // ---- gating: only a resource's holder acts (gating: host) ----
 
+// heldWhy is why a domain's move is held at the gate, with its subject: the domain, and what it does not hold (nina's
+// narration: "no grant: not the holder" had no subject, and the model that told it made itself the holder).
+func heldWhy(domain string, resources []string) string {
+	words := make([]string, len(resources))
+	for i, r := range resources {
+		words[i] = strings.ReplaceAll(r, "_", " ")
+	}
+	return "no grant: " + domain + " does not hold the " + strings.Join(words, " or the ")
+}
+
 func (t *Tick) gate() {
 	for _, d := range t.C.BeatOrder() {
 		m, ag := t.C.Member(d), t.D.Agents[d]
@@ -948,13 +958,14 @@ func (t *Tick) gate() {
 			continue
 		}
 		d := d
+		why := heldWhy(d, m.HoldsResources())
 		allow := func(name string) bool {
 			for a, n := range t.D.Agents[d].Sh.Counts.N {
 				if n > 0 && strings.HasPrefix(a, "tick__grant("+d+",") {
 					return true
 				}
 			}
-			t.journal("tick-held", F{"domain": d, "rule": name, "why": "no grant: not the holder"})
+			t.journal("tick-held", F{"domain": d, "rule": name, "why": why})
 			return false
 		}
 		if ag.Host != nil {
