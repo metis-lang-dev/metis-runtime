@@ -124,6 +124,11 @@ func (s *subject) bind(sem *host.HomeSem) {
 	})
 }
 
+// SelectionOf: a call's slots as the world's selection (device, room, floor, home, kind, except), and what a set sets
+// to which value: as the card reads them. Her host resolves it to its devices (semhome Home.Resolve) to ask her rules
+// once for each kind among them.
+func SelectionOf(p map[string]any) (*semhome.Selection, string, string) { return selection(p) }
+
 // selection: a call's slots as the world's selection, and what a set sets to which value.
 func selection(p map[string]any) (*semhome.Selection, string, string) {
 	str := func(k string) string {
