@@ -9,6 +9,7 @@ package ontolink
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -33,6 +34,10 @@ type Tables struct {
 	Classes  map[string]bool
 	Preds    map[string]bool   // every atom name the image's rules know
 	Above    map[string]string // class → the class one step above it (from the ontology's source: for finding who offers, never for permission)
+	// Pruned: her classes the image dropped because no plugin's port reaches them (metis-lang spec 21 §11, the
+	// director's sidecar "pruned"). Not one of Classes; a walk over Above never starts from one or passes through one:
+	// nothing here does it, and it is never judged as the class above it
+	Pruned map[string]bool
 }
 
 var bindRe = regexp.MustCompile(`(\w+)=(\w+)`)
@@ -53,7 +58,48 @@ func ReadTables(director *portlink.Member, ontology string) (*Tables, error) {
 	for e := range director.P.Every(ofOntology) {
 		names = append(names, e.Name)
 	}
-	return TablesOf(names, ontology)
+	t, err := TablesOf(names, ontology)
+	if err != nil {
+		return nil, err
+	}
+	pruned, err := PrunedOf(director.Dir)
+	if err != nil {
+		return nil, err
+	}
+	t.Prune(pruned)
+	return t, nil
+}
+
+// PrunedOf: the classes a member's image dropped, from its sidecar's "pruned" (none when it has no such list).
+func PrunedOf(dir string) ([]string, error) {
+	if dir == "" {
+		return nil, nil
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "sidecar.json"))
+	if os.IsNotExist(err) {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+	var sc struct {
+		Pruned []string `json:"pruned"`
+	}
+	if err := json.Unmarshal(raw, &sc); err != nil {
+		return nil, fmt.Errorf("%s: sidecar: %w", dir, err)
+	}
+	return sc.Pruned, nil
+}
+
+// Prune: these classes are not hers in this image. They leave Classes, and Above neither starts from them nor passes
+// through them.
+func (t *Tables) Prune(classes []string) {
+	if t.Pruned == nil {
+		t.Pruned = map[string]bool{}
+	}
+	for _, c := range classes {
+		t.Pruned[c] = true
+		delete(t.Classes, c)
+	}
 }
 
 // TablesOf: the same, from the names of the director's ground rules (metishome's GateOf gives the running one's).
@@ -112,6 +158,9 @@ func TablesOf(rules []string, ontology string) (*Tables, error) {
 // within: the class, or one above it.
 func (t *Tables) within(class, other string) bool {
 	for c, n := class, 0; c != "" && n < 64; c, n = t.Above[c], n+1 {
+		if t.Pruned[c] { // a class the image dropped: nothing here is it, nor anything through it
+			return false
+		}
 		if c == other {
 			return true
 		}

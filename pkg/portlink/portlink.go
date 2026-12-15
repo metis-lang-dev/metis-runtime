@@ -24,6 +24,7 @@ import (
 type Member struct {
 	Name string
 	P    *rt.Program
+	Dir  string // the artifact directory it was opened from (its sidecar.json beside the wire)
 }
 
 // Open loads a member's artifact directory (an image's members/<name>: ground.wire and its sidecar).
@@ -32,7 +33,7 @@ func Open(name, dir string) (*Member, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
-	m := &Member{Name: name, P: p}
+	m := &Member{Name: name, P: p, Dir: dir}
 	have, err := m.Counts()
 	if err != nil {
 		return nil, err
