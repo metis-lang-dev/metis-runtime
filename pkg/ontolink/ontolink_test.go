@@ -210,8 +210,13 @@ func TestHerSkillsAreDeedsOnClasses(t *testing.T) {
 			t.Errorf("%s says nothing", name)
 		}
 	}
-	if o := r.Plugins["devices"].Bridge.Offers; o["ON"].Deed != "begin" || o["OFF"].Deed != "end" || o["ON"].Class != "lighting" {
-		t.Errorf("the devices' ON and OFF: %+v", o)
+	// ON and OFF on a light: begin and end lighting (the card's one class, or its light's kind's deed when its verbs
+	// are over kinds of device)
+	o := r.Plugins["devices"].Bridge.Offers
+	on, _ := o["ON"].For("ha_light", nil)
+	off, _ := o["OFF"].For("ha_light", nil)
+	if on.Deed != "begin" || off.Deed != "end" || on.Class != "lighting" || off.Class != "lighting" {
+		t.Errorf("the devices' ON and OFF on a light: %+v %+v", on, off)
 	}
 	if r.Plugins["habits"].Bridge.Kind != "replays" || r.Plugins["comfort"].Bridge.Own["QUERY"].Effects != "state" {
 		t.Errorf("habits %q, comfort %+v", r.Plugins["habits"].Bridge.Kind, r.Plugins["comfort"].Bridge)

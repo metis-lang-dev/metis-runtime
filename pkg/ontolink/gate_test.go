@@ -228,6 +228,17 @@ func TestWhereTellsVerbsOfOneDeedApart(t *testing.T) {
 	if !twice(b) {
 		t.Error("two verbs with the same where are accepted")
 	}
+	// one verb over two kinds that share a class (a fan and a fan-only climate unit, both airing) is one meaning, not
+	// two offers (the devices card over kinds); CONTROL: two verbs, each that meaning, are still refused
+	kinds := &Bridge{Offers: map[string]Offer{"OFF": {Kinds: map[string]DeedOn{"ha_fan": {"end", "airing"},
+		"ha_climate_fan_only": {"end", "airing"}, "ha_light": {"end", "lighting"}}}}}
+	if twice(kinds) {
+		t.Errorf("one verb over two kinds of one class: %v", kinds.check(r.T, nil, nil))
+	}
+	kinds.Offers["STOP"] = Offer{Deed: "end", Class: "airing"}
+	if !twice(kinds) {
+		t.Error("CONTROL: two verbs each ending airing are accepted")
+	}
 }
 
 func TestAnOntologyWithRoutingInItIsRefused(t *testing.T) {
@@ -1024,5 +1035,30 @@ func TestTheHostIsToldWhatTheRulesDid(t *testing.T) {
 		if !ok && !strings.Contains(strings.Join(why, " "), "told: 'a/b' is no tool's name") {
 			t.Errorf("CONTROL: told %s: %v", tool, why)
 		}
+	}
+}
+
+// A verb over kinds carries her proposal only for the device its frame names, by that device's kind, and only when
+// the kind's class is the proposal's: a switch said only to have some function does not carry her timer, nor a fan
+// her lighting (two unrelated classes), while a dehumidifier carries her dehumidifying; with no device named nothing
+// says which kind, and it carries nothing (her music stays the music card's). CONTROL: a verb over no kinds still
+// carries what its class holds (a timer is a function).
+func TestAKindCarriesOnlyWhatItDoes(t *testing.T) {
+	r := newRig(t)
+	if !r.T.within("timer", "function") {
+		t.Skip("this checkout's timer is not a function")
+	}
+	b := &Bridge{Offers: map[string]Offer{"ON": {Kinds: map[string]DeedOn{"ha_switch": {"begin", "function"},
+		"ha_fan": {"begin", "airing"}, "ha_humidifier_dehumidifier": {"begin", "dehumidifying"}}}},
+		Devices: map[string]string{"plug": "ha_switch", "vent": "ha_fan", "dryer": "ha_humidifier_dehumidifier"}}
+	for _, c := range []struct{ device, class, verb string }{{"plug", "timer", ""}, {"vent", "lighting", ""},
+		{"dryer", "dehumidifying", "ON"}, {"plug", "function", "ON"}, {"", "dehumidifying", ""}, {"vent", "dehumidifying", ""}} {
+		if v, _ := verbFor(b, r.T, "begin", c.class, Frame{"device": c.device}); v != c.verb {
+			t.Errorf("begin %s on %q over kinds: %q, want %q", c.class, c.device, v, c.verb)
+		}
+	}
+	plain := &Bridge{Offers: map[string]Offer{"ON": {Deed: "begin", Class: "function"}}}
+	if v, _ := verbFor(plain, r.T, "begin", "timer", Frame{}); v != "ON" {
+		t.Errorf("CONTROL: a plain verb on function does not carry a timer: %q", v)
 	}
 }

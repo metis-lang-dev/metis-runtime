@@ -334,7 +334,13 @@ func (b *Bridge) check(t *Tables, verbs, slots map[string]bool) []string {
 	}
 	seen := map[string]bool{}
 	for _, v := range sorted(b.Offers) {
+		said := map[string]bool{} // a verb over kinds that share a class says that meaning once (a fan, a fan-only unit)
 		for _, o := range b.Offers[v].meanings() {
+			if k := o.Deed + " " + o.Class + " " + whereKey(o.Where); said[k] {
+				continue
+			} else {
+				said[k] = true
+			}
 			dk := [2]string{o.Deed, o.Class}
 			switch {
 			case !t.Applying[dk]:

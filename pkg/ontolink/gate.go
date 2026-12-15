@@ -293,7 +293,16 @@ func verbFor(b *Bridge, t *Tables, deed, class string, f Frame) (verb, why strin
 	said := b.Ontology != ""
 	for _, v := range sorted(b.Offers) {
 		o := b.Offers[v]
-		for _, m := range o.meanings() { // a verb over several kinds of device: any kind's deed on its class
+		meant := []Offer{o}
+		if len(o.Kinds) > 0 { // a verb over kinds of device: the named device's kind's deed, and none when no device is
+			// named (nothing says which kind); a kind's class is what that kind does, and one only said to have some
+			// function (an unclassed switch) does not carry every function under it (her timer)
+			meant = nil
+			if m, ok := o.For(b.Devices[f["device"]], b.Types); ok && f["device"] != "" && m.Class == class {
+				meant = []Offer{m}
+			}
+		}
+		for _, m := range meant {
 			if m.Deed == deed && t.within(class, m.Class) && (o.Hers == nil || *o.Hers) {
 				verbs = append(verbs, v)
 				said = said || len(o.Where) > 0 || o.Default
