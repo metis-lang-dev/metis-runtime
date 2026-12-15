@@ -12,6 +12,7 @@ import (
 	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -138,27 +139,7 @@ func toolFor(dir, pkg, root string) (Tool, error) {
 		intent["description"] = strings.Join(meanings, "; ")
 	}
 	props := map[string]any{"intent": intent}
-	// the handles' first words, by kind, in the spec's order
-	known := map[string][]string{}
-	var hn yaml.Node
-	_ = yaml.Unmarshal(b, &hn)
-	if hs := mapValue(&hn, "handles"); hs != nil {
-		for i := 0; i+1 < len(hs.Content); i += 2 {
-			kind := hs.Content[i].Value
-			roles := hs.Content[i+1]
-			for j := 0; j+1 < len(roles.Content); j += 2 {
-				if d := mapValue(roles.Content[j+1], "description"); d != nil && len(d.Content) > 0 {
-					known[kind] = append(known[kind], d.Content[0].Value)
-				}
-			}
-		}
-	}
-	rank := yamlRank(hn)
-	if root != "" {
-		if m, err := host.LoadHomeMap(host.HomeMapPath(root)); err == nil { // the home's map names its devices (HandleWords)
-			known, rank = mapKnown(known, m)
-		}
-	}
+	known, rank := knownWords(b, root)
 	slots := &spec.Slots
 	var cardVerbs []string
 	for _, v := range spec.Verbs {
@@ -247,6 +228,49 @@ func toolFor(dir, pkg, root string) (Tool, error) {
 			"The rules decide; the result is their outcome.", pkg, line),
 		Parameters: map[string]any{"type": "object", "properties": props, "required": []any{"intent"}},
 	}}, nil
+}
+
+// knownWords: a card's handles' first words by kind, in the card's order; with root, the kinds the home's map binds
+// named by the map's words (HandleWords) instead. What the tool tells the model of each slot's names.
+func knownWords(b []byte, root string) (map[string][]string, map[string]int) {
+	known := map[string][]string{}
+	var hn yaml.Node
+	_ = yaml.Unmarshal(b, &hn)
+	if hs := mapValue(&hn, "handles"); hs != nil {
+		for i := 0; i+1 < len(hs.Content); i += 2 {
+			kind := hs.Content[i].Value
+			roles := hs.Content[i+1]
+			for j := 0; j+1 < len(roles.Content); j += 2 {
+				if d := mapValue(roles.Content[j+1], "description"); d != nil && len(d.Content) > 0 {
+					known[kind] = append(known[kind], d.Content[0].Value)
+				}
+			}
+		}
+	}
+	rank := yamlRank(hn)
+	if root != "" {
+		if m, err := host.LoadHomeMap(host.HomeMapPath(root)); err == nil { // the home's map names its devices (HandleWords)
+			known, rank = mapKnown(known, m)
+		}
+	}
+	return known, rank
+}
+
+// Handles: the words package pkg's card calls its handles of type typ by, in order (the home's map's for the kinds
+// it binds): the names its tool gives the model, for a host that tells the person what there is (a mood the card
+// has none of: "which mood: calm, cozy, ...?"). nil: the card has none of the type, or no such package.
+func (s *Service) Handles(pkg, typ string) []string { return CardHandles(s.o.Root, pkg, typ) }
+
+// CardHandles is Handles for the catalog at root.
+func CardHandles(root, pkg, typ string) []string {
+	b, err := os.ReadFile(filepath.Join(root, "domains", pkg, "intent.yaml"))
+	if err != nil {
+		return nil
+	}
+	known, rank := knownWords(b, root)
+	out := slices.Clone(known[typ])
+	orderBy(out, rank)
+	return out
 }
 
 // orderLike keeps the names in the order the handles are written (map iteration over kinds is not).

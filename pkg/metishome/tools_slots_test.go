@@ -103,3 +103,31 @@ func TestToolForDirReadsAPackageWhereItIs(t *testing.T) {
 		t.Error("CONTROL: a folder with no intent.yaml gave a card")
 	}
 }
+
+// A card's handles of a type, as its tool names them to the model, for a host that tells the person what there is
+// (adhoc-to-rules H2: "which mood: calm, cozy, ...?"). In the card's order; the home's map's words for the kinds it
+// binds. CONTROL: a type the card has none of, and a package that is not there, give none.
+func TestACardsHandlesOfAType(t *testing.T) {
+	t.Setenv("METIS_HOME_MAP", filepath.Join(t.TempDir(), "none.json"))
+	if got := CardHandles("testdata/tools", "glow", "offer"); !reflect.DeepEqual(got,
+		[]string{"warm", "amber", "sunset", "ember", "white", "daylight", "cool"}) {
+		t.Errorf("glow's offers: %q", got)
+	}
+	if got := CardHandles("testdata/tools", "lights", "room"); !reflect.DeepEqual(got, []string{"bedroom", "living room", "kitchen"}) {
+		t.Errorf("the rooms: %q", got)
+	}
+	p := filepath.Join(t.TempDir(), "home.map.json")
+	if err := os.WriteFile(p, []byte(`{"rooms": {}, "lights": {}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("METIS_HOME_MAP", p)
+	if got := CardHandles("testdata/tools", "lights", "light"); len(got) != 0 {
+		t.Errorf("a map with no lights: %q", got)
+	}
+	if got := CardHandles("testdata/tools", "glow", "room"); got != nil && len(got) != 0 {
+		t.Errorf("CONTROL: glow has no rooms: %q", got)
+	}
+	if got := CardHandles("testdata/tools", "nothing", "room"); got != nil {
+		t.Errorf("CONTROL: no package: %q", got)
+	}
+}
