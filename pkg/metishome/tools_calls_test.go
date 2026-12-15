@@ -137,7 +137,9 @@ print(json.dumps(out))
 		_ = json.Unmarshal(b, &x)
 		return x
 	}
-	cards := []string{"string", exceptCalls, `{calls: home}`, `{calls: home, verbs: [AWAY]}`}
+	cards := []string{"string", exceptCalls, `{calls: home}`, `{calls: home, verbs: [AWAY]}`,
+		`{calls: home, many: yes}`, `{calls: home, many: off}`, `{calls: home, many: Yes}`, // YAML 1.1's words (claudia)
+		`{calls: home, many: y}`, `{calls: home, many: yEs}`} // words to PyYAML too: refused by both
 	for _, c := range append(cards, badCalls...) {
 		path := filepath.Join(cardDir(t, scenesCard(c)), "intent.yaml")
 		theirs := pyRead(path)

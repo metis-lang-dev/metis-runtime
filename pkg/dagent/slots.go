@@ -54,7 +54,7 @@ func ParseSlotCalls(slot string, v any, verbs []string) (SlotCalls, bool, error)
 		return bad("calls %v: one of %v", w, SlotCallsWorlds)
 	}
 	if x, has := m["many"]; has {
-		b, isBool := x.(bool)
+		b, isBool := yaml11Bool(x)
 		if !isBool {
 			return bad("many %v: true or false", x)
 		}
@@ -104,4 +104,20 @@ func CardVerbs(raw any) []string {
 		}
 	}
 	return out
+}
+
+// yaml11Bool: a bool as py's YAML (1.1) reads one: yaml.v3 leaves yes, no, on and off as words (the twins agree).
+func yaml11Bool(x any) (bool, bool) {
+	switch v := x.(type) {
+	case bool:
+		return v, true
+	case string: // PyYAML's: not y or n, and only these spellings
+		switch v {
+		case "yes", "Yes", "YES", "on", "On", "ON":
+			return true, true
+		case "no", "No", "NO", "off", "Off", "OFF":
+			return false, true
+		}
+	}
+	return false, false
 }
