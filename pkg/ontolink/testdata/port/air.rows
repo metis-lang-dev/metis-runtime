@@ -1,0 +1,45 @@
+# metis rows — catalog air_port v1; GENERATED, do not edit.
+W 1
+E owning own passes
+E offering offered does fits told_by usual persons
+E observing sensor measures
+T offered verb base
+T own verb open
+T sensor - base
+T air_verb offered closed on off heat_on heat_off
+T air_setting offered closed night boost normal winter_on winter_off
+T air_own own closed query
+T air_sensor sensor closed out_cold
+H does
+h boost set airing
+h heat_off end heating
+h heat_on begin heating
+h night set airing
+h normal set airing
+h off end airing
+h on begin airing
+h winter_off set airing
+h winter_on set airing
+H fits
+h boost
+h heat_off
+h heat_on
+h night
+h normal
+h off
+h on
+h winter_off
+h winter_on
+H measures
+h out_cold temperature outside low
+H passes
+h *own
+h query
+H persons
+H told_by
+h boost speed boost
+h night speed night
+h normal speed normal
+h winter_off winter off
+h winter_on winter on
+H usual
