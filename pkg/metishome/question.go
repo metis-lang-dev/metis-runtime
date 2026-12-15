@@ -99,6 +99,28 @@ func (s *Service) Hold(f func()) {
 // DirectorHolds are the atoms the composition's director holds now (each once, sorted): what its rules have concluded
 // and been told, for a reader that changes nothing (the planner's world: pkg/plan Ask keeps those its sandbox knows).
 // nil: no director.
+// DirectorTerms are the director's holds as terms (dagent.ParseTerm), with its preds as its image declares them
+// (each one's argument types and marks): read an atom by its declared types, never by its own parse.
+func (s *Service) DirectorTerms() ([]dagent.Term, map[string]dagent.Pred) {
+	var out []dagent.Term
+	for _, a := range s.DirectorHolds() {
+		if t, ok := dagent.ParseTerm(a); ok {
+			out = append(out, t)
+		}
+	}
+	return out, s.DirectorPreds()
+}
+
+// DirectorPreds are the director's preds as its image declares them (nil: no director loaded).
+func (s *Service) DirectorPreds() map[string]dagent.Pred {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.tick == nil || s.tick.Dir == nil {
+		return nil
+	}
+	return s.tick.D.Agents[s.tick.Dir.Name].Preds()
+}
+
 func (s *Service) DirectorHolds() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()

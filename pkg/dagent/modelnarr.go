@@ -60,10 +60,7 @@ type ScriptCard struct {
 	Relation string         `json:"relation"`
 	Text     string         `json:"text"`
 	Clauses  []ScriptClause `json:"clauses"`
-	Atoms    []struct {
-		Name string `json:"name"`
-		Doc  string `json:"doc"`
-	} `json:"atoms"`
+	Atoms    []Pred         `json:"atoms"` // its preds: name, doc, declared argument types, marks
 }
 
 func scriptTerms(ts []ScriptTerm) string {

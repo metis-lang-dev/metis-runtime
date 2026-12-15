@@ -5,7 +5,7 @@ on:
   pull_request:
 
 env:
-  METIS_LANG_COMMIT: 9472496ddf9791c3badad3a0d92cc82547af2745   # the matcher: an indexed join, and a change marks only the rules that read it (speed, s-bc9a6dee)
+  METIS_LANG_COMMIT: 0193413d7b447c59aee6bb2bc2b6bad6208452a5   # a pred's marks and its argument types in the sidecar (X2, X3, s-bc9a6dee)
 
 jobs:
   go:
