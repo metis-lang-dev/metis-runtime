@@ -146,3 +146,36 @@ func (a *Agent) Preds() map[string]Pred {
 	}
 	return p
 }
+
+// ParseFired reads an event's name as the runtime writes it, `rule` or `rule[X=a,Y=b]`: its rule and its bindings,
+// variable → value (nil for a rule with no variables). The one parser of a fired event's name for a host: a binding is
+// read by its variable, never cut out of the text.
+func ParseFired(name string) (rule string, bindings map[string]string, ok bool) {
+	name = strings.TrimSpace(name)
+	i := strings.IndexByte(name, '[')
+	if i < 0 {
+		if name == "" || strings.ContainsAny(name, "[]=, ") {
+			return "", nil, false
+		}
+		return name, nil, true
+	}
+	if i == 0 || !strings.HasSuffix(name, "]") || strings.ContainsAny(name[:i], "]=, ") {
+		return "", nil, false
+	}
+	inner := name[i+1 : len(name)-1]
+	if inner == "" || strings.ContainsAny(inner, "[]") {
+		return "", nil, false
+	}
+	b := map[string]string{}
+	for _, kv := range strings.Split(inner, ",") {
+		v, c, cut := strings.Cut(strings.TrimSpace(kv), "=")
+		if !cut || v == "" || c == "" {
+			return "", nil, false
+		}
+		if _, twice := b[v]; twice {
+			return "", nil, false
+		}
+		b[v] = c
+	}
+	return name[:i], b, true
+}

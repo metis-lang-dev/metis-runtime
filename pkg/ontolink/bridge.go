@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -303,6 +304,22 @@ type Bridge struct {
 	// KnownAs: each of the plugin's own labels for a kind of its devices (a tuya category, a Home Assistant domain) →
 	// the type it names (known_as): her host declares a device its discovery labels so by it (Device), never a guess
 	KnownAs map[string]string `yaml:"-"`
+	// Rows: every predicate's rows as the port states them, computed at the build (metisc --rows), each row's cells
+	// as written: the ones the fields above give a meaning, and any other her port schema declares for her host to
+	// read (a span's minutes, what a wish shows within). Neither is_a's nor known_as's (Types, KnownAs), nor a row
+	// over a member yet to come (`*t`). Read by Row, never out of her sources.
+	Rows map[string][][]string `yaml:"-"`
+}
+
+// Row is the predicate's rows whose first cells are the given ones (all its rows for none), each the rest of its cells.
+func (b *Bridge) Row(pred string, first ...string) [][]string {
+	var out [][]string
+	for _, r := range b.Rows[pred] {
+		if len(r) >= len(first) && slices.Equal(r[:len(first)], first) {
+			out = append(out, r[len(first):])
+		}
+	}
+	return out
 }
 
 func sorted[V any](m map[string]V) []string {

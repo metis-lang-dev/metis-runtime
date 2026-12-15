@@ -73,3 +73,22 @@ func TestPredsOfAnOldSidecar(t *testing.T) {
 		t.Fatalf("%+v %v", ps, err)
 	}
 }
+
+func TestParseFiredReadsARuleAndItsBindings(t *testing.T) {
+	rule, b, ok := ParseFired("take[R=kitchen,Q=temperature]")
+	if !ok || rule != "take" || len(b) != 2 || b["R"] != "kitchen" || b["Q"] != "temperature" {
+		t.Fatalf("%q %v %v", rule, b, ok)
+	}
+	if rule, b, ok := ParseFired("settle"); !ok || rule != "settle" || b != nil {
+		t.Fatalf("a rule with no variables: %q %v %v", rule, b, ok)
+	}
+	for _, bad := range []string{"", "[R=a]", "take[]", "take[R=a", "take[R]", "take[R=a,R=b]", "take[=a]", "take[R=]", "ta ke[R=a]", "take[R=a]]"} {
+		if _, _, ok := ParseFired(bad); ok {
+			t.Errorf("%q read as a fired rule", bad)
+		}
+	}
+	// CONTROL: a value is read by its variable, not its place: R is kitchen however the name orders them
+	if _, b, _ := ParseFired("take[Q=temperature,R=kitchen]"); b["R"] != "kitchen" {
+		t.Errorf("by place: %v", b)
+	}
+}

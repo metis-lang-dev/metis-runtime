@@ -144,6 +144,24 @@ func (s *Service) DirectorTerms() ([]dagent.Term, map[string]dagent.Pred) {
 	return out, s.DirectorPreds()
 }
 
+// DirectorStatics is the director's static part as its image states it (dagent.Statics: its type tree, and the rows
+// of each static predicate its rules read), read from its rules.wire. An error: no director loaded, or one carried as
+// its events.
+func (s *Service) DirectorStatics() (*dagent.Statics, error) {
+	s.mu.Lock()
+	var dir string
+	if s.tick != nil && s.tick.Dir != nil {
+		if a := s.tick.D.Agents[s.tick.Dir.Name]; a != nil && a.P != nil {
+			dir = a.P.Dir
+		}
+	}
+	s.mu.Unlock()
+	if dir == "" {
+		return nil, fmt.Errorf("no director loaded")
+	}
+	return dagent.ReadStaticsDir(dir)
+}
+
 // DirectorPreds are the director's preds as its image declares them (nil: no director loaded).
 func (s *Service) DirectorPreds() map[string]dagent.Pred {
 	s.mu.Lock()

@@ -189,7 +189,38 @@ type Note struct {
 	Frame Frame
 }
 
-type Crossing struct{ From, To, What, Cause string }
+type Crossing struct {
+	From, To, What, Cause string
+	Proc                  *Procedure // a procedure's crossing, typed (What says the same for the log); nil for any other
+}
+
+// Procedure is what a procedure crossing says, for a host that follows procedures: never read out of What.
+type Procedure struct {
+	ID, Plugin string
+	How        string // ProcBegins, ProcOver, ProcNotBegun or ProcWaitOver
+	Class      string // ProcBegins: its class, as the link began it
+	Wait       string // ProcWaitOver: the wait that is over
+}
+
+const (
+	ProcBegins   = "begins"
+	ProcOver     = "over"
+	ProcNotBegun = "not_begun"
+	ProcWaitOver = "wait_over"
+)
+
+// text is the journal line of the crossing, as the link has always written it.
+func (p Procedure) text() string {
+	switch p.How {
+	case ProcBegins:
+		return "procedure " + p.ID + " of " + p.Plugin + " begins (" + p.Class + ")"
+	case ProcNotBegun:
+		return "procedure " + p.ID + " did not begin"
+	case ProcWaitOver:
+		return "procedure " + p.ID + ": wait " + p.Wait + " is over"
+	}
+	return "procedure " + p.ID + " is over"
+}
 
 type proc struct {
 	plugin, class string
@@ -252,8 +283,17 @@ type Link struct {
 }
 
 func (l *Link) log(from, to, what, cause string) {
+	l.cross(Crossing{From: from, To: to, What: what, Cause: cause})
+}
+
+// logProc writes a procedure's crossing: its line, and the procedure typed.
+func (l *Link) logProc(p Procedure, cause string) {
+	l.cross(Crossing{From: "link", To: "link", What: p.text(), Cause: cause, Proc: &p})
+}
+
+func (l *Link) cross(c Crossing) {
 	if l.Log != nil {
-		l.Log(Crossing{from, to, what, cause})
+		l.Log(c)
 		if n := len(l.Context); n > 64 {
 			l.Context = append([]string(nil), l.Context[n-64:]...)
 		}
@@ -262,7 +302,7 @@ func (l *Link) log(from, to, what, cause string) {
 		}
 		return
 	}
-	l.Journal = append(l.Journal, Crossing{from, to, what, cause})
+	l.Journal = append(l.Journal, c)
 }
 
 func (l *Link) now() time.Time {
@@ -573,7 +613,7 @@ func (l *Link) open(t *ticket) {
 		t.began = fmt.Sprintf("p%d", l.nproc)
 		l.procs[t.began], l.current[t.Plugin] = proc{plugin: t.Plugin, class: t.Class}, t.began
 		t.Proc = t.began
-		l.log("link", "link", "procedure "+t.began+" of "+t.Plugin+" begins ("+t.Class+")", "")
+		l.logProc(Procedure{ID: t.began, Plugin: t.Plugin, How: ProcBegins, Class: t.Class}, "")
 	case t.f["for"] != "":
 		t.Proc = t.f["for"]
 	default:
@@ -640,7 +680,7 @@ func (l *Link) done(t Ticket, o Outcome) error {
 	delete(l.tickets, tk.ID)
 	if tk.began != "" {
 		l.unbegin(tk)
-		l.log("link", "link", "procedure "+tk.began+" did not begin", cause)
+		l.logProc(Procedure{ID: tk.began, Plugin: tk.Plugin, How: ProcNotBegun}, cause)
 	}
 	return nil
 }
@@ -709,11 +749,11 @@ func (l *Link) happened(tk *ticket, cause string) error {
 			if l.current[tk.Plugin] == tk.Proc {
 				delete(l.current, tk.Plugin)
 			}
-			l.log("link", "link", "procedure "+tk.Proc+" is over", cause)
+			l.logProc(Procedure{ID: tk.Proc, Plugin: tk.Plugin, How: ProcOver}, cause)
 		}
 	case "resume":
 		if p, on := l.procs[tk.Proc]; on && p.waiting {
-			l.log("link", "link", "procedure "+tk.Proc+": wait "+p.wait()+" is over", cause)
+			l.logProc(Procedure{ID: tk.Proc, Plugin: tk.Plugin, How: ProcWaitOver, Wait: p.wait()}, cause)
 			p.waiting = false
 			l.procs[tk.Proc] = p
 		}
@@ -1019,7 +1059,7 @@ func (l *Link) run(p *Plugin, cmd, verb string, f Frame, cause string) (o Outcom
 			if m.Noted[0] == "end" && id != "" { // it ended by itself
 				delete(l.procs, id)
 				delete(l.current, name)
-				l.log("link", "link", "procedure "+id+" is over", r)
+				l.logProc(Procedure{ID: id, Plugin: name, How: ProcOver}, r)
 			}
 		}
 		if len(m.Idea) == 2 {

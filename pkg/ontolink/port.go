@@ -215,7 +215,7 @@ func ReadPort(domain, rows string, verbs map[string]bool) (*Bridge, error) {
 	}
 	b := &Bridge{Plugin: domain, Domain: domain, Ontology: spoken, Verbs: verbs, Concepts: map[string]Concept{},
 		Offers: map[string]Offer{}, Own: map[string]Own{}, Reports: map[string]Report{}, Noted: map[string][]string{},
-		Measures: map[string]Measure{}}
+		Measures: map[string]Measure{}, Rows: table}
 	// each verb's meaning: one deed on one class; over the plugin's types of thing, one for each type (a base's row is
 	// its types' rows, which the compiler writes too). Types that agree are one meaning; ones that differ are Kinds.
 	kinds := map[string]map[string]DeedOn{}
