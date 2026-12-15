@@ -1,0 +1,47 @@
+% an adapter's ontology.yaml (nina-narratives ontology/providers.py's example: tuya) said as a port. The six rows
+% after the include are declared here as her port.llp will declare them (s-bc9a6dee steps/upcast-complete.md, O3).
+catalog tuya_port 1.
+include "ontology/port/terms.llp".
+bwd reads(verb, class).
+bwd hosted(verb).
+bwd by(verb, slot, setting).
+interface reading (own) : may reads may hosted may by.
+interface telling (offered) : may by.
+type gauge open.
+bwd reads_as(gauge, quality, sphere).
+interface valuing (gauge) : one reads_as.
+type sign open.
+bwd signs(sign, class).
+interface signing (sign) : one signs.
+type skill open.
+bwd provides(skill, class).
+interface providing (skill) : provides.
+
+% classes: {scenting: function}
+type tuya_scenter < individual open.
+is_a(X, function) :- X : tuya_scenter.
+type tuya_lamp < individual open.
+is_a(X, lighting) :- X : tuya_lamp.
+% tools: lamp_dim: {deed: set, class: lighting}
+% tuya_control: {class: function, by: action, deeds: {on: begin, off: end}}
+type tuya_verb < offered {lamp_dim on off}.
+does(lamp_dim, set, X) :- X : tuya_lamp.
+does(on, begin, X) :- X : tuya_scenter.
+does(off, end, X) :- X : tuya_scenter.
+type tuya_cmd < command {tuya_control lamp_dim}.
+runs(on, tuya_control). runs(off, tuya_control). runs(lamp_dim, lamp_dim).
+type tuya_slot < slot {action}.
+type tuya_setting < setting {on off}.
+by(on, action, on). by(off, action, off).
+% tuya_devices: read; docs_read: {read: document}; kitchen_readings: host
+type tuya_own < own {tuya_devices docs_read kitchen_readings}.
+reads(docs_read, document).
+hosted(kitchen_readings).
+% readings: temperature: {quality: temperature, sphere: here}; speed: {of: airing}
+type tuya_gauge < gauge {temperature}.
+reads_as(temperature, temperature, here).
+type tuya_sign < sign {speed}.
+signs(speed, airing).
+% provides: {home: [lighting]}
+type tuya_skill < skill {home}.
+provides(home, lighting).

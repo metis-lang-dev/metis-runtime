@@ -1,0 +1,87 @@
+# metis rows — catalog tuya_port v1; GENERATED, do not edit.
+W 1
+E individuals individual is_a
+E offering offered does fits told_by usual persons filled runs fired_by approved_for
+E owning own passes drafts runs
+E replaying replayed replays
+E naming notion stands_for
+E reporting report reports gives raises shows proposes happened opens_wait
+E noting command notes
+E observing sensor measures
+E reading own reads hosted by
+E telling offered by
+E valuing gauge reads_as
+E signing sign signs
+E providing skill provides
+T individual class base
+T offered verb base
+T own verb open
+T replayed verb open
+T command - open
+T notion - base
+T report - open
+T sensor - base
+T gauge - base
+T sign - base
+T skill - base
+T tuya_scenter individual open
+T tuya_lamp individual open
+T tuya_verb offered closed lamp_dim on off
+T tuya_cmd command closed tuya_control lamp_dim
+T tuya_own own closed tuya_devices docs_read kitchen_readings
+T tuya_gauge gauge closed temperature
+T tuya_sign sign closed speed
+T tuya_skill skill closed home
+H approved_for
+H by
+h off action off
+h on action on
+H does
+h lamp_dim set *tuya_lamp
+h off end *tuya_scenter
+h on begin *tuya_scenter
+H drafts
+H filled
+H fired_by
+H fits
+h lamp_dim
+h off
+h on
+H gives
+H happened
+H hosted
+h kitchen_readings
+H is_a
+h *tuya_lamp lighting
+h *tuya_scenter function
+H measures
+H notes
+H opens_wait
+H passes
+h *own
+h docs_read
+h kitchen_readings
+h tuya_devices
+H persons
+H proposes
+H provides
+h home lighting
+H raises
+H reads
+h docs_read document
+H reads_as
+h temperature temperature here
+H replays
+h *replayed
+H reports
+h *report
+H runs
+h lamp_dim lamp_dim
+h off tuya_control
+h on tuya_control
+H shows
+H signs
+h speed airing
+H stands_for
+H told_by
+H usual

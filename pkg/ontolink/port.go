@@ -25,6 +25,10 @@ var portRows = map[string]int{"does": 3, "fits": 1, "passes": 1, "replays": 1, "
 	"filled": 3, "runs": 2, "fired_by": 2, "approved_for": 3, "drafts": 2, "stands_for": 3, "reports": 1, "gives": 2, "raises": 3, "shows": 3, "proposes": 3,
 	"happened": 3, "opens_wait": 1, "notes": 3, "measures": 4}
 
+// adapterRows: what an adapter (ontology.yaml) said, as rows of a port (steps/upcast-complete.md O3), and how wide
+// each is. A port built before her port.llp had them says nothing under them, and reads as before.
+var adapterRows = map[string]int{"reads": 2, "hosted": 1, "by": 3, "reads_as": 3, "signs": 2, "provides": 2}
+
 // readRows: each predicate's rows. A row over a type's members yet to come (`*t`, metis-lang spec 21 §3) stands for
 // every member of t: is_a's (`*ha_fan airing`: every ha_fan is an airing) say what class of hers each of the plugin's
 // device types is, and a cell `*t` elsewhere is read as that class (classOf). A row whose first cell is such a member
@@ -79,7 +83,11 @@ func readTyped(rows string) (map[string][][]string, portTypes, error) {
 			pred = f[1]
 			table[pred] = nil
 		case f[0] == "h" && pred != "" && len(f) > 1:
-			if n, known := portRows[pred]; known && len(f)-1 != n {
+			n, known := portRows[pred]
+			if !known {
+				n, known = adapterRows[pred]
+			}
+			if known && len(f)-1 != n {
 				return nil, types, fmt.Errorf("%s %s: %d values, not %d", pred, strings.Join(f[1:], " "), len(f)-1, n)
 			}
 			if pred == "is_a" {
@@ -299,6 +307,54 @@ func ReadPort(domain, rows string, verbs map[string]bool) (*Bridge, error) {
 	}
 	for _, r := range table["measures"] {
 		b.Measures[r[0]] = Measure{r[1], r[2], r[3]}
+	}
+	// what an adapter said (steps/upcast-complete.md O3); a port built against a port.llp without them has none
+	for _, r := range table["reads"] {
+		if o, ok := b.Own[verb(r[0])]; ok {
+			o.Reads, _ = class(r[1])
+			b.Own[verb(r[0])] = o
+		} else {
+			return nil, fmt.Errorf("reads(%s, %s): it is no verb of its own", r[0], r[1])
+		}
+	}
+	for _, r := range table["hosted"] {
+		if o, ok := b.Own[verb(r[0])]; ok {
+			o.Hosted = true
+			b.Own[verb(r[0])] = o
+		} else {
+			return nil, fmt.Errorf("hosted(%s): it is no verb of its own", r[0])
+		}
+	}
+	for _, r := range table["by"] {
+		v := verb(r[0])
+		if o, ok := b.Offers[v]; ok {
+			o.By = map[string]string{r[1]: r[2]}
+			b.Offers[v] = o
+		} else if o, ok := b.Own[v]; ok {
+			o.By = map[string]string{r[1]: r[2]}
+			b.Own[v] = o
+		} else {
+			return nil, fmt.Errorf("by(%s, %s, %s): no verb of the domain's", r[0], r[1], r[2])
+		}
+	}
+	for _, r := range table["reads_as"] {
+		if b.ReadsAs == nil {
+			b.ReadsAs = map[string]Reading{}
+		}
+		b.ReadsAs[r[0]] = Reading{r[1], r[2]}
+	}
+	for _, r := range table["signs"] {
+		if b.Signs == nil {
+			b.Signs = map[string]string{}
+		}
+		b.Signs[r[0]], _ = class(r[1])
+	}
+	for _, r := range table["provides"] {
+		if b.Provides == nil {
+			b.Provides = map[string][]string{}
+		}
+		k, _ := class(r[1])
+		b.Provides[r[0]] = append(b.Provides[r[0]], k)
 	}
 	if len(untyped) > 0 {
 		slices.Sort(untyped)

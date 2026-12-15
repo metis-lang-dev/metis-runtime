@@ -126,6 +126,9 @@ type Offer struct {
 	// Device: the plugin's own type of thing the verb acts on (`does(on, begin, X) :- X : ha_fan.`), whose is_a gave
 	// Class; empty where its port names a class of hers outright
 	Device string `yaml:"device,omitempty"`
+	// By: the slot of its command (runs) whose value this verb is (by(verb, slot, setting)): one command of the
+	// plugin's, its argument telling the deeds apart (a tool's action: on, off, brightness)
+	By map[string]string `yaml:"-"`
 	// Kinds: a verb over several of the plugin's types of thing whose deeds or classes differ (`does(on, begin, X) :-
 	// X : ha_device.`, a lamp's lighting and a dehumidifier's drying): each type's deed and class. Deed and Class are
 	// then empty: the called device's type says which (Bridge.Devices; Link.Device), never a guess.
@@ -160,7 +163,17 @@ type Own struct {
 	// it is the director's word: a remark must not draft what nobody asked for (the live gate, 2026-12-10: "I've
 	// just started cooking pasta" drafted a daily routine).
 	Toward string `yaml:"toward"`
+	// Reads: the class of hers its answer is about (a port's reads(verb, class)): her tasks may read it. Hosted: her
+	// host calls it, never a task (hosted(verb)).
+	Reads  string `yaml:"-"`
+	Hosted bool   `yaml:"-"`
+	// By: the slot of its command whose value this verb is (by(verb, slot, setting)): one command, several verbs
+	By map[string]string `yaml:"-"`
 }
+
+// Reading is what a sensor's value is a level of, where (a port's reads_as(sensor, quality, sphere)): beside
+// measures, whose sensor reads true of one level.
+type Reading struct{ Quality, Sphere string }
 
 // Report: what one of a plugin's reports is to her.
 type Report struct {
@@ -230,6 +243,11 @@ type Bridge struct {
 	// declared, by name, with its type (Link.Device). A verb with Kinds reads its deed from the called device's type.
 	Types   map[string]string `yaml:"-"`
 	Devices map[string]string `yaml:"-"`
+	// ReadsAs: each sensor whose value is a level, of what and where; Signs: each sensor that is a sign of an
+	// occurrence of a class (speed: airing); Provides: each skill of hers, and the classes it is provided for here
+	ReadsAs  map[string]Reading  `yaml:"-"`
+	Signs    map[string]string   `yaml:"-"`
+	Provides map[string][]string `yaml:"-"`
 }
 
 func sorted[V any](m map[string]V) []string {

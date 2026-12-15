@@ -172,3 +172,35 @@ func TestOnIsTheCalledDevicesDeed(t *testing.T) {
 		r.Done(tk, Outcome{Status: "done"})
 	}
 }
+
+// testdata/typed/tuya_adapter: an adapter's ontology.yaml (providers.py's tuya example) said as a port, its six new
+// rows declared there as her port.llp will (steps/upcast-complete.md O3). Read, it says what the YAML said.
+func TestAnAdapterSaidAsAPort(t *testing.T) {
+	b := readTypedDomain(t, "tuya", "tuya_adapter")
+	for v, want := range map[string]Offer{
+		"lamp_dim": {Deed: "set", Class: "lighting", Device: "tuya_lamp", Cmd: "lamp_dim"},
+		"on":       {Deed: "begin", Class: "function", Device: "tuya_scenter", Cmd: "tuya_control", By: map[string]string{"action": "on"}},
+		"off":      {Deed: "end", Class: "function", Device: "tuya_scenter", Cmd: "tuya_control", By: map[string]string{"action": "off"}},
+	} {
+		if got := b.Offers[v]; !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %+v, want %+v", v, got, want)
+		}
+	}
+	if o := b.Own["docs_read"]; o.Reads != "document" || o.Hosted {
+		t.Errorf("docs_read: %+v", o)
+	}
+	if o := b.Own["kitchen_readings"]; !o.Hosted || o.Reads != "" {
+		t.Errorf("kitchen_readings: %+v", o)
+	}
+	if o, ok := b.Own["tuya_devices"]; !ok || o.Reads != "" || o.Hosted {
+		t.Errorf("tuya_devices: %+v %v", o, ok)
+	}
+	if b.ReadsAs["temperature"] != (Reading{"temperature", "here"}) || b.Signs["speed"] != "airing" ||
+		!reflect.DeepEqual(b.Provides["home"], []string{"lighting"}) {
+		t.Errorf("readings %v, signs %v, provides %v", b.ReadsAs, b.Signs, b.Provides)
+	}
+	// a port of before (testdata/typed/air_class) has none of them
+	if a := readTypedPort(t, "air_class"); a.ReadsAs != nil || a.Signs != nil || a.Provides != nil {
+		t.Errorf("air: %v %v %v", a.ReadsAs, a.Signs, a.Provides)
+	}
+}
