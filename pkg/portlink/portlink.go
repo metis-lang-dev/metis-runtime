@@ -357,9 +357,6 @@ func ReadBridge(v *Vocab, dir string) (*Bridge, []string, error) {
 		}
 	}
 	// produces: some rule that takes the atom leaves the other
-	produces := func(takes, leaves string) bool {
-		return regexp.MustCompile(`(?m)^\s*\w+ \[\w+\] :[^\n]*\b` + regexp.QuoteMeta(takes) + `\b[^\n]*-o[^\n]*\b` + regexp.QuoteMeta(leaves) + `\b`).MatchString(src)
-	}
 	var why []string
 	for _, k := range []string{"vocab", "intent"} {
 		if b.Speaks[k] != v.Speaks[k] {
@@ -402,7 +399,7 @@ func ReadBridge(v *Vocab, dir string) (*Bridge, []string, error) {
 			why = append(why, fmt.Sprintf("offers: '%s' maps to intent '%s', which the domain does not have", o.Act, o.Intent))
 			continue
 		}
-		if o.Then != "" && !produces(strings.SplitN(cmd, "(", 2)[0], o.Then) {
+		if o.Then != "" && !leadsTo(src, cmd, o.Then) { // its template, constants included
 			why = append(why, fmt.Sprintf("offers: '%s' is said to lead to '%s', and no rule of intent %s does", o.Act, o.Then, o.Intent))
 		}
 		switch b.effectsOf(o) {
@@ -464,3 +461,28 @@ func sortedKeysS(m map[string]string) []string {
 }
 
 func sortStrings(xs []string) { sort.Strings(xs) }
+
+// templateArg: an intent row's slot ({device:unit}) is any argument; a constant (on) is itself, or a rule's variable.
+var templateArg = regexp.MustCompile(`^\{[^{}]*\}$`)
+
+// leadsTo: some rule of src that takes the command an intent row makes (its atom template: cmd_air(on, {device:unit}))
+// leaves leaves. The template's constants count: cmd_air(on, …) is not cmd_air(off, …), though one predicate is
+// both (a rule written over a variable, cmd_air(V, U), takes either).
+func leadsTo(src, cmd, leaves string) bool {
+	name, rest, _ := strings.Cut(strings.TrimSpace(cmd), "(")
+	takes := regexp.QuoteMeta(name) + `\b`
+	if rest = strings.TrimSuffix(strings.TrimSpace(rest), ")"); rest != "" || strings.Contains(cmd, "(") {
+		var args []string
+		for _, a := range strings.Split(rest, ",") {
+			a = strings.TrimSpace(a)
+			switch {
+			case a == "" || templateArg.MatchString(a):
+				args = append(args, `[^,()]*`)
+			default:
+				args = append(args, `\s*(?:`+regexp.QuoteMeta(a)+`|[A-Z_]\w*)\s*`)
+			}
+		}
+		takes += `\(` + strings.Join(args, ",") + `\)`
+	}
+	return regexp.MustCompile(`(?m)^\s*\w+ \[\w+\] :[^\n]*\b` + takes + `[^\n]*-o[^\n]*\b` + regexp.QuoteMeta(leaves) + `\b`).MatchString(src)
+}
