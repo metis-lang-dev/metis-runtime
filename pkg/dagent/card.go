@@ -44,7 +44,9 @@ type Spec struct {
 	Enders       []string
 	Standing     []string
 	Alternatives Alternatives
-	raw          map[string]any
+	// Slots: the card's slots of the calls form (SlotCalls), by name; the other slots are the tools' alone.
+	Slots map[string]SlotCalls
+	raw   map[string]any
 }
 
 // Alternatives is intent.yaml `alternatives`.
@@ -78,6 +80,21 @@ func LoadSpec(path string) (*Spec, error) {
 	s.Alternatives.Max = 2
 	if err := doc.Decode(&s.raw); err != nil {
 		return nil, err
+	}
+	if sl, ok := s.raw["slots"].(map[string]any); ok {
+		verbs := CardVerbs(s.raw["verbs"])
+		for k, v := range sl {
+			c, isCalls, err := ParseSlotCalls(k, v, verbs)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", path, err)
+			}
+			if isCalls {
+				if s.Slots == nil {
+					s.Slots = map[string]SlotCalls{}
+				}
+				s.Slots[k] = c
+			}
+		}
 	}
 	for i := 0; i+1 < len(doc.Content); i += 2 {
 		key, val := doc.Content[i].Value, doc.Content[i+1]

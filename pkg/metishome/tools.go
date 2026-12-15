@@ -9,6 +9,7 @@ package metishome
 import (
 	"fmt"
 	"github.com/metis-lang-dev/metis-runtime/internal/host"
+	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
 	"os"
 	"path/filepath"
 	"strings"
@@ -53,6 +54,9 @@ func slotSchema(s any) (map[string]any, error) {
 			return map[string]any{"type": x}, nil
 		}
 	case map[string]any:
+		if _, ok := x["calls"]; ok { // words for the host to find: a string to the model (dagent.SlotCalls)
+			return map[string]any{"type": "string"}, nil
+		}
 		if e, ok := x["enum"].([]any); ok {
 			n, err := names(e)
 			return map[string]any{"enum": n}, err
@@ -72,7 +76,7 @@ func slotSchema(s any) (map[string]any, error) {
 				"relation": map[string]any{"enum": rn}, "reference": ref(fn)}, "required": []any{"relation", "reference"}}}, err
 		}
 	}
-	return nil, fmt.Errorf("slot %v: number | string | {enum} | {object} | {relations, reference}", s)
+	return nil, fmt.Errorf("slot %v: number | string | {enum} | {object} | {relations, reference} | {calls}", s)
 }
 
 // intentSpec is the part of intent.yaml the tools read, slots in their order.
@@ -156,9 +160,21 @@ func toolFor(dir, pkg, root string) (Tool, error) {
 		}
 	}
 	slots := &spec.Slots
-	strs := 0 // the string slots: the only one takes the package's names
+	var cardVerbs []string
+	for _, v := range spec.Verbs {
+		cardVerbs = append(cardVerbs, verbNames(v.Verb)...)
+	}
+	strs := 0 // the string slots: the only one takes the package's names (a calls slot is one)
 	for i := 0; i+1 < len(slots.Content); i += 2 {
-		if slots.Content[i+1].Value == "string" {
+		var v any
+		if err := slots.Content[i+1].Decode(&v); err != nil {
+			return Tool{}, err
+		}
+		_, isCalls, err := dagent.ParseSlotCalls(slots.Content[i].Value, v, cardVerbs)
+		if err != nil {
+			return Tool{}, fmt.Errorf("%s: %w", pkg, err)
+		}
+		if slots.Content[i+1].Value == "string" || isCalls {
 			strs++
 		}
 	}
