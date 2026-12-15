@@ -59,6 +59,17 @@ func (p portTypes) classOf(t string) (string, bool) {
 	return "", false
 }
 
+// under: t is k or one of k's kinds below it, by the port's own types
+func (p portTypes) under(t, k string) bool {
+	for i := 0; t != "" && i < 64; i++ {
+		if t == k {
+			return true
+		}
+		t = p.parent[t]
+	}
+	return false
+}
+
 func readTyped(rows string) (map[string][][]string, portTypes, error) {
 	types := portTypes{parent: map[string]string{}, isA: map[string]string{}}
 	lines := strings.Split(strings.TrimRight(rows, "\n"), "\n")
@@ -125,10 +136,19 @@ func readTyped(rows string) (map[string][][]string, portTypes, error) {
 		if types.knownAs == nil {
 			types.knownAs = map[string]string{}
 		}
-		if was, twice := types.knownAs[r[1]]; twice && was != r[0][1:] {
-			return nil, types, fmt.Errorf("known_as: %s names both %s and %s: a label names one kind", r[1], was, r[0][1:])
+		t := r[0][1:]
+		if was, twice := types.knownAs[r[1]]; twice && was != t {
+			// a kind's rule holds of its sub-kinds too (known_as(X, fan) :- X : ha_fan names a recuperator under
+			// ha_fan): the label names the kind above, and the sub-kind is its plugin's to declare
+			switch {
+			case types.under(t, was):
+				continue
+			case types.under(was, t):
+			default:
+				return nil, types, fmt.Errorf("known_as: %s names both %s and %s: a label names one kind", r[1], was, t)
+			}
 		}
-		types.knownAs[r[1]] = r[0][1:]
+		types.knownAs[r[1]] = t
 	}
 	for _, rs := range table {
 		for _, r := range rs {

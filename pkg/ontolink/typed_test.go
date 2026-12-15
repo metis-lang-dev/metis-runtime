@@ -263,3 +263,26 @@ func TestADeedReachesThePartsItsPortSays(t *testing.T) {
 		t.Errorf("CONTROL: reaches on a verb of its own: %v", err)
 	}
 }
+
+// A kind's known_as holds of the kinds below it too (known_as(X, fan) :- X : ha_fan, and a plugin's recuperator
+// under ha_fan): the label names the kind above, in either order of the rows; the sub-kind is its plugin's to
+// declare. CONTROL: two kinds neither of which is below the other stay refused (the test above).
+func TestALabelNamesTheKindAboveItsSubKinds(t *testing.T) {
+	raw, _ := os.ReadFile("testdata/typed/known_kinds/port.rows")
+	sub := strings.Replace(string(raw), "\nT kd_lamp ", "\nT kd_desk_lamp kd_lamp open\nT kd_lamp ", 1)
+	for name, rows := range map[string]string{
+		"after":  strings.Replace(sub, "h *kd_lamp light\n", "h *kd_lamp light\nh *kd_desk_lamp light\n", 1),
+		"before": strings.Replace(sub, "h *kd_lamp light\n", "h *kd_desk_lamp light\nh *kd_lamp light\n", 1),
+	} {
+		if !strings.Contains(rows, "h *kd_desk_lamp light") || !strings.Contains(rows, "T kd_desk_lamp kd_lamp") {
+			t.Fatalf("%s: the fixture did not take the sub-kind", name)
+		}
+		b, err := ReadPort("known", rows, nil)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if b.KnownAs["light"] != "kd_lamp" {
+			t.Errorf("%s: light names %q, want kd_lamp", name, b.KnownAs["light"])
+		}
+	}
+}
