@@ -293,9 +293,12 @@ func verbFor(b *Bridge, t *Tables, deed, class string, f Frame) (verb, why strin
 	said := b.Ontology != ""
 	for _, v := range sorted(b.Offers) {
 		o := b.Offers[v]
-		if o.Deed == deed && t.within(class, o.Class) && (o.Hers == nil || *o.Hers) {
-			verbs = append(verbs, v)
-			said = said || len(o.Where) > 0 || o.Default
+		for _, m := range o.meanings() { // a verb over several kinds of device: any kind's deed on its class
+			if m.Deed == deed && t.within(class, m.Class) && (o.Hers == nil || *o.Hers) {
+				verbs = append(verbs, v)
+				said = said || len(o.Where) > 0 || o.Default
+				break
+			}
 		}
 	}
 	if len(verbs) == 0 {

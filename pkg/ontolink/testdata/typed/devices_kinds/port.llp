@@ -1,0 +1,17 @@
+% one card for a lamp and a dehumidifier, under one type of the plugin's: ON and OFF reach both, each its own class
+% (nina-controller, s-bc9a6dee: the voice's ON on a dehumidifier became begin lighting, step 5)
+catalog devices_port 1.
+include "ontology/port/terms.llp".
+type ha_device < individual open.
+type ha_lamp < ha_device open.
+type ha_dehumidifier < ha_device open.
+is_a(X, lighting) :- X : ha_lamp.
+is_a(X, dehumidifying) :- X : ha_dehumidifier.
+type devices_verb < offered {on off brighter}.
+does(on, begin, X) :- X : ha_device.
+does(off, end, X) :- X : ha_device.
+does(brighter, raise, X) :- X : ha_lamp.
+persons(brighter).
+type devices_notion < notion {light dehumidifier}.
+stands_for(light, broad, lighting).
+stands_for(dehumidifier, broad, dehumidifying).

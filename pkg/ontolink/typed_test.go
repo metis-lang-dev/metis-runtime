@@ -2,6 +2,7 @@ package ontolink
 
 import (
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -96,5 +97,78 @@ func TestADeviceTypeWithNoClassIsRefused(t *testing.T) {
 	two := strings.Replace(string(raw), "h *ha_recuperator airing", "h *ha_recuperator airing\nh *ha_recuperator heating", 1)
 	if _, err := ReadPort("air", two, nil); err == nil || !strings.Contains(err.Error(), "both") {
 		t.Fatalf("read with two classes for one device type: %v", err)
+	}
+}
+
+// testdata/typed/devices_kinds: one card for a lamp and a dehumidifier under one type of the plugin's (ha_device, a
+// base: no class of its own). ON is a deed for each kind: begin on a lamp's lighting, begin on a dehumidifier's
+// dehumidifying. The called device's declared kind says which; with none, the call is declined, never taken as the
+// lamp's (step 5's bug: the voice's ON on a dehumidifier became begin lighting).
+func TestOneVerbIsEachKindsDeed(t *testing.T) {
+	b := readTypedDomain(t, "devices", "devices_kinds")
+	on := b.Offers["on"]
+	want := map[string]DeedOn{"ha_lamp": {"begin", "lighting"}, "ha_dehumidifier": {"begin", "dehumidifying"}}
+	if on.Deed != "" || on.Class != "" || !reflect.DeepEqual(on.Kinds, want) {
+		t.Fatalf("on: %+v", on)
+	}
+	if br := b.Offers["brighter"]; br.Deed != "raise" || br.Class != "lighting" || br.Device != "ha_lamp" || br.Kinds != nil {
+		t.Fatalf("brighter, the lamp's only: %+v", br)
+	}
+	for typ, d := range want {
+		if o, ok := on.For(typ, b.Types); !ok || o.Deed != d.Deed || o.Class != d.Class || o.Device != typ {
+			t.Errorf("on for a %s: %+v %v", typ, o, ok)
+		}
+	}
+	if _, ok := on.For("ha_device", b.Types); ok {
+		t.Error("on for a device of no kind: taken")
+	}
+	if b.Types["ha_lamp"] != "ha_device" || b.Types["ha_device"] != "individual" {
+		t.Errorf("types %v", b.Types)
+	}
+}
+
+// A request by verb: the device's kind is declared by its host (Link.Device). With no device named, with one whose
+// kind is not declared, or of a kind with no deed for the verb, the call is declined at the port, before the director
+// is asked: CONTROL for the director's test below (the same calls with the kinds declared reach it).
+func TestAKindlessDeviceIsNeverGuessed(t *testing.T) {
+	b := readTypedDomain(t, "devices", "devices_kinds")
+	l := &Link{Plugins: map[string]*Plugin{"devices": {Bridge: b}}}
+	if err := l.Device("devices", "dry1", "ha_toaster"); err == nil {
+		t.Error("a kind its port does not have: taken")
+	}
+	if err := l.Device("nobody", "dry1", "ha_dehumidifier"); err == nil {
+		t.Error("a device of no plugin: taken")
+	}
+	if err := l.Device("devices", "base1", "ha_device"); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []Frame{{}, {"device": "dry1"}, {"device": "base1"}} {
+		if tk, o, err := l.Ask("owner", "devices", "on", f); err != nil || o.Status != "declined" || o.Reason != "cannot" || tk.Class != "" {
+			t.Errorf("on %v: %+v %+v %v", f, tk, o, err)
+		}
+	}
+	if err := l.Device("devices", "base1", ""); err != nil || b.Devices["base1"] != "" {
+		t.Errorf("forgotten: %v %v", err, b.Devices)
+	}
+}
+
+// Through her director (the rig; ONTOLINK_NARRATIVES): ON asked on a lamp is begin lighting, ON asked on a
+// dehumidifier is begin dehumidifying, each judged by her rules on its own class.
+func TestOnIsTheCalledDevicesDeed(t *testing.T) {
+	r := newRig(t)
+	b := readTypedDomain(t, "devices_kinds", "devices_kinds")
+	b.Plugin = "devices_kinds"
+	r.Plugins["devices_kinds"] = &Plugin{Bridge: b}
+	for name, typ := range map[string]string{"lamp1": "ha_lamp", "dry1": "ha_dehumidifier"} {
+		if err := r.Device("devices_kinds", name, typ); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for dev, class := range map[string]string{"lamp1": "lighting", "dry1": "dehumidifying"} {
+		tk, o, err := r.Ask("owner", "devices_kinds", "on", Frame{"device": dev})
+		if err != nil || o.Status == "declined" || tk.Deed != "begin" || tk.Class != class {
+			t.Errorf("on %s: %+v %+v %v, want begin %s", dev, tk, o, err, class)
+		}
+		r.Done(tk, Outcome{Status: "done"})
 	}
 }

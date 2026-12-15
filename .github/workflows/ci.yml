@@ -5,7 +5,7 @@ on:
   pull_request:
 
 env:
-  METIS_LANG_COMMIT: 986abfbe4d39d4fc1cd2ca7d9ddefd13c35fb2e5   # a pred's marks and its argument types in the sidecar (X2, X3, s-bc9a6dee)
+  METIS_LANG_COMMIT: d108108a55064133c5500dc7ed259cdecccfc9bf   # a pred's marks and its argument types in the sidecar (X2, X3, s-bc9a6dee)
 
 jobs:
   go:

@@ -125,8 +125,12 @@ type Offer struct {
 	Class string `yaml:"class"`
 	// Device: the plugin's own type of thing the verb acts on (`does(on, begin, X) :- X : ha_fan.`), whose is_a gave
 	// Class; empty where its port names a class of hers outright
-	Device string            `yaml:"device,omitempty"`
-	Where  map[string]string `yaml:"where"` // what of the frame tells it from the domain's other verbs for this deed
+	Device string `yaml:"device,omitempty"`
+	// Kinds: a verb over several of the plugin's types of thing whose deeds or classes differ (`does(on, begin, X) :-
+	// X : ha_device.`, a lamp's lighting and a dehumidifier's drying): each type's deed and class. Deed and Class are
+	// then empty: the called device's type says which (Bridge.Devices; Link.Device), never a guess.
+	Kinds map[string]DeedOn `yaml:"-"`
+	Where map[string]string `yaml:"where"` // what of the frame tells it from the domain's other verbs for this deed
 	// Default: the verb her own proposal means when several verbs are one deed and it says nothing more (so it has no
 	// where; at most one for a deed on a class). Hers false: a verb her own proposals never use (nothing can show what
 	// an infrared key did).
@@ -173,6 +177,38 @@ type Concept struct {
 	Class string `yaml:"class"`
 }
 
+// DeedOn is a deed on a class of hers.
+type DeedOn struct{ Deed, Class string }
+
+// For is the offer as it is for a device of type typ (its own kind, else its nearest type above with one), and
+// whether its deed is known: always for a verb with one meaning; for one with Kinds, only from the device's type.
+func (o Offer) For(typ string, parent map[string]string) (Offer, bool) {
+	if len(o.Kinds) == 0 {
+		return o, true
+	}
+	for seen := 0; typ != "" && seen < 64; seen++ {
+		if k, ok := o.Kinds[typ]; ok {
+			o.Deed, o.Class, o.Device = k.Deed, k.Class, typ
+			return o, true
+		}
+		typ = parent[typ]
+	}
+	return o, false
+}
+
+// meanings: each deed on a class the verb may be (one, or one per kind of device), in a stable order.
+func (o Offer) meanings() []Offer {
+	if len(o.Kinds) == 0 {
+		return []Offer{o}
+	}
+	var out []Offer
+	for _, t := range sorted(o.Kinds) {
+		x, _ := o.For(t, nil)
+		out = append(out, x)
+	}
+	return out
+}
+
 // Bridge is everything she needs to know about a plugin or a skill, in her terms.
 type Bridge struct {
 	Plugin   string              `yaml:"plugin"`
@@ -190,6 +226,10 @@ type Bridge struct {
 	Verbs map[string]bool `yaml:"-"` // the domain's own verbs (its intent.yaml)
 	// Measures: what each of its sensors observes when it reads true (a port's rows)
 	Measures map[string]Measure `yaml:"-"`
+	// Types: each of the port's types of thing, under the type above it (its T lines); Devices: each device its host
+	// declared, by name, with its type (Link.Device). A verb with Kinds reads its deed from the called device's type.
+	Types   map[string]string `yaml:"-"`
+	Devices map[string]string `yaml:"-"`
 }
 
 func sorted[V any](m map[string]V) []string {
@@ -221,40 +261,41 @@ func (b *Bridge) check(t *Tables, verbs, slots map[string]bool) []string {
 	}
 	seen := map[string]bool{}
 	for _, v := range sorted(b.Offers) {
-		o := b.Offers[v]
-		dk := [2]string{o.Deed, o.Class}
-		switch {
-		case !t.Applying[dk]:
-			why = append(why, fmt.Sprintf("%s: '%s' does not apply to a %s in her ontology", v, o.Deed, o.Class))
-		case !t.Mild[dk] && !t.Lasting[dk]:
-			why = append(why, fmt.Sprintf("%s: '%s' a %s is not marked mild or lasting: it would never be carried out", v, o.Deed, o.Class))
-		}
-		if len(b.Concepts) > 0 && !usable[o.Class] {
-			why = append(why, fmt.Sprintf("%s: it offers a deed on %s, and none of its concepts is that class (exactly, or wholly under it)", v, o.Class))
-		}
-		key := o.Deed + " " + o.Class + " " + whereKey(o.Where)
-		if o.Hers == nil || *o.Hers { // a verb that is never her proposal's needs nothing to tell it from another
-			if seen[key] {
-				why = append(why, fmt.Sprintf("%s: '%s' a %s is offered twice (no where tells them apart)", v, o.Deed, o.Class))
+		for _, o := range b.Offers[v].meanings() {
+			dk := [2]string{o.Deed, o.Class}
+			switch {
+			case !t.Applying[dk]:
+				why = append(why, fmt.Sprintf("%s: '%s' does not apply to a %s in her ontology", v, o.Deed, o.Class))
+			case !t.Mild[dk] && !t.Lasting[dk]:
+				why = append(why, fmt.Sprintf("%s: '%s' a %s is not marked mild or lasting: it would never be carried out", v, o.Deed, o.Class))
 			}
-			seen[key] = true
-		}
-		if o.Default && len(o.Where) > 0 {
-			why = append(why, fmt.Sprintf("%s: the default is the verb with no where", v))
-		}
-		if o.Default && o.Hers != nil && !*o.Hers {
-			why = append(why, fmt.Sprintf("%s: it is her default, and not hers", v))
-		}
-		for _, slot := range sorted(o.Takes) {
-			if !shared[o.Takes[slot]] {
-				why = append(why, fmt.Sprintf("%s: takes '%s', which is no shared name", v, o.Takes[slot]))
+			if len(b.Concepts) > 0 && !usable[o.Class] {
+				why = append(why, fmt.Sprintf("%s: it offers a deed on %s, and none of its concepts is that class (exactly, or wholly under it)", v, o.Class))
 			}
-			if slots != nil && !slots[slot] {
-				why = append(why, fmt.Sprintf("%s: takes fills '%s', which is not one of the domain's slots", v, slot))
+			key := o.Deed + " " + o.Class + " " + whereKey(o.Where)
+			if o.Hers == nil || *o.Hers { // a verb that is never her proposal's needs nothing to tell it from another
+				if seen[key] {
+					why = append(why, fmt.Sprintf("%s: '%s' a %s is offered twice (no where tells them apart)", v, o.Deed, o.Class))
+				}
+				seen[key] = true
 			}
-		}
-		if verbs != nil && !verbs[v] {
-			why = append(why, fmt.Sprintf("%s is not one of the domain's verbs", v))
+			if o.Default && len(o.Where) > 0 {
+				why = append(why, fmt.Sprintf("%s: the default is the verb with no where", v))
+			}
+			if o.Default && o.Hers != nil && !*o.Hers {
+				why = append(why, fmt.Sprintf("%s: it is her default, and not hers", v))
+			}
+			for _, slot := range sorted(o.Takes) {
+				if !shared[o.Takes[slot]] {
+					why = append(why, fmt.Sprintf("%s: takes '%s', which is no shared name", v, o.Takes[slot]))
+				}
+				if slots != nil && !slots[slot] {
+					why = append(why, fmt.Sprintf("%s: takes fills '%s', which is not one of the domain's slots", v, slot))
+				}
+			}
+			if verbs != nil && !verbs[v] {
+				why = append(why, fmt.Sprintf("%s is not one of the domain's verbs", v))
+			}
 		}
 	}
 	for _, v := range sorted(b.Own) {

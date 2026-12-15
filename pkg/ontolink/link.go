@@ -344,6 +344,32 @@ func (l *Link) question(f Frame, cause string, atoms ...string) ([]string, error
 //	turned_away             declined: not_allowed
 //	no answer               declined: unmarked (the deed is not marked on that class), or cannot
 //	the director failed     ErrDirectorFailed, and the outcome "failed"
+//
+// Device: its host says what one of a plugin's devices is, by its port's types (`ha_lamp`), as it learns of it. A
+// verb over several kinds of device reads its deed and class from the called device's (the frame's "device"). typ ""
+// forgets the device. A type its port does not have is refused.
+func (l *Link) Device(plugin, name, typ string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	p := l.Plugins[plugin]
+	if p == nil || p.Bridge == nil {
+		return fmt.Errorf("device %s: no plugin %s", name, plugin)
+	}
+	b := p.Bridge
+	if typ == "" {
+		delete(b.Devices, name)
+		return nil
+	}
+	if _, ok := b.Types[typ]; !ok {
+		return fmt.Errorf("device %s: %s has no type %s in its port", name, plugin, typ)
+	}
+	if b.Devices == nil {
+		b.Devices = map[string]string{}
+	}
+	b.Devices[name] = typ
+	return nil
+}
+
 func (l *Link) Ask(role, plugin, verb string, slots Frame) (Ticket, Outcome, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -386,6 +412,23 @@ func (l *Link) ask(role, plugin, verb string, slots Frame) (Ticket, Outcome, err
 			return Ticket{}, declined("held"), nil
 		}
 		return Ticket{}, declined("cannot"), nil
+	}
+	if len(o.Kinds) > 0 { // a deed for each kind of device: the called device's kind says which, never a guess
+		dev := slots["device"]
+		typ := p.Bridge.Devices[dev]
+		x, known := o.For(typ, p.Bridge.Types)
+		if !known {
+			which := "no device is named"
+			switch {
+			case dev != "" && typ == "":
+				which = dev + "'s kind was not declared"
+			case dev != "":
+				which = "a " + typ + " has none"
+			}
+			l.log(role, "link", fmt.Sprintf("declined: %s is a deed for each kind of device, and %s", verb, which), cause)
+			return Ticket{}, declined("cannot"), nil
+		}
+		o = x
 	}
 	f := Frame(slots).with("plugin", plugin)
 	// The force of what was said (the frame's "force": what the interpreter took the person's turn to be). A request

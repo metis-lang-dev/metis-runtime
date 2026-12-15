@@ -130,6 +130,14 @@ func ReadPort(domain, rows string, verbs map[string]bool) (*Bridge, error) {
 	}
 	// a cell `*t` of a class: what class of hers a member of the plugin's device type t is (its is_a)
 	var untyped []string
+	base := func(t string) bool { // a type with no class whose members arrive in the types under it (spec 21 §4)
+		for _, up := range types.parent {
+			if up == t {
+				return true
+			}
+		}
+		return false
+	}
 	class := func(c string) (string, string) {
 		if !strings.HasPrefix(c, "*") {
 			return c, ""
@@ -137,8 +145,10 @@ func ReadPort(domain, rows string, verbs map[string]bool) (*Bridge, error) {
 		if k, ok := types.classOf(c[1:]); ok {
 			return k, c[1:]
 		}
-		untyped = append(untyped, c[1:])
-		return c, c[1:]
+		if !base(c[1:]) {
+			untyped = append(untyped, c[1:])
+		}
+		return "", c[1:]
 	}
 	spelt := map[string]string{}
 	for _, v := range sorted(verbs) {
@@ -162,13 +172,49 @@ func ReadPort(domain, rows string, verbs map[string]bool) (*Bridge, error) {
 	b := &Bridge{Plugin: domain, Domain: domain, Ontology: spoken, Verbs: verbs, Concepts: map[string]Concept{},
 		Offers: map[string]Offer{}, Own: map[string]Own{}, Reports: map[string]Report{}, Noted: map[string][]string{},
 		Measures: map[string]Measure{}}
+	// each verb's meaning: one deed on one class; over the plugin's types of thing, one for each type (a base's row is
+	// its types' rows, which the compiler writes too). Types that agree are one meaning; ones that differ are Kinds.
+	kinds := map[string]map[string]DeedOn{}
 	for _, r := range table["does"] {
 		k, device := class(r[2])
 		v := verb(r[0])
-		if o, twice := b.Offers[v]; twice && (o.Deed != r[1] || o.Class != k) {
-			return nil, fmt.Errorf("does: %s is %s %s and %s %s: one deed on one class", v, o.Deed, o.Class, r[1], k)
+		if k == "" {
+			continue // a base: its types say
 		}
-		b.Offers[v] = Offer{Deed: r[1], Class: k, Device: device}
+		if kinds[v] == nil {
+			kinds[v] = map[string]DeedOn{}
+		}
+		if was, twice := kinds[v][device]; twice && was != (DeedOn{r[1], k}) {
+			return nil, fmt.Errorf("does: %s is %s %s and %s %s: one deed on one class", v, was.Deed, was.Class, r[1], k)
+		}
+		kinds[v][device] = DeedOn{r[1], k}
+	}
+	if len(untyped) > 0 {
+		slices.Sort(untyped)
+		return nil, fmt.Errorf("no class of hers for the members of %s: is_a says nothing of them", strings.Join(slices.Compact(untyped), ", "))
+	}
+	for v, ks := range kinds {
+		var one *DeedOn
+		devices := sorted(ks)
+		for _, t := range devices {
+			if x := ks[t]; one == nil || *one == x {
+				one = &x
+			} else {
+				one = nil
+				break
+			}
+		}
+		switch {
+		case one != nil && len(devices) == 1:
+			b.Offers[v] = Offer{Deed: one.Deed, Class: one.Class, Device: devices[0]}
+		case one != nil:
+			b.Offers[v] = Offer{Deed: one.Deed, Class: one.Class}
+		default:
+			b.Offers[v] = Offer{Kinds: ks}
+		}
+	}
+	if len(types.parent) > 0 {
+		b.Types = types.parent
 	}
 	for _, r := range table["passes"] {
 		b.Own[verb(r[0])] = Own{Effects: "state"}
