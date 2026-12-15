@@ -1,0 +1,33 @@
+# The timers in Nina's ontology's terms (ontology/PORTING.md).
+# Nothing is noted yet. She counts each timer that goes on, and a timer ends with no request (ring) or several at once
+# (CANCEL ends them all). With only the starts told, timers that are over would be going for ever. Until each end can
+# be told, a done verb is only "sent". A ring for a wait is told as over_for already, by the link's WaitOver.
+plugin: timers
+domain: timers
+ontology: nina_ontology 2
+
+concepts:
+  timer:    {match: exact, class: timer, labels: {en: {pref: timer, alt: [countdown]}, ro: {pref: cronometru}}}
+  alarm:    {match: broad, class: timer, labels: {en: {pref: alarm}, ro: {pref: alarmă}}}
+  reminder: {match: broad, class: timer, labels: {en: {pref: reminder}, ro: {pref: memento}}}
+
+# Four verbs begin a timer. A person names the verb; where tells them apart for her own proposal, which a wait's
+# minutes make a SET. REPEAT with a period alone (minutes) is a person's only: for her, minutes alone are a SET.
+offers:
+  SET:    {deed: begin, class: timer, where: {minutes: "*"}}
+  ALARM:  {deed: begin, class: timer, where: {at: "*"}}
+  REPEAT: {deed: begin, class: timer, where: {at: "*", every: "*"}}
+  REMIND: {deed: begin, class: timer, where: {occasion: "*"}}
+  CANCEL: {deed: end, class: timer, where: {number: "*"}}   # one: hers names it by its number
+  CANCEL_ALL: {deed: end, class: timer, hers: false}   # a person's only: all of them, never her proposal
+
+own:
+  QUERY: {effects: state}
+
+reports:
+  started: {frame: [timer]}
+  armed: {frame: [timer, scene]}
+  rang: {frame: [timer]}
+  cancelled: {frame: [timer]}
+  kept: {frame: [timer]}
+noted: {}    # A per-slot lifetime with an end receipt is needed before noting starts.

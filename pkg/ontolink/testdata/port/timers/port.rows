@@ -1,0 +1,70 @@
+# metis rows — catalog timers_port v1; GENERATED, do not edit.
+W 1
+E offering offered does fits told_by usual persons filled runs
+E owning own passes drafts runs
+E replaying replayed replays
+E naming notion stands_for
+E reporting report gives raises shows proposes happened opens_wait
+E noting command notes
+E observing sensor measures
+T offered verb base
+T own verb open
+T replayed verb open
+T command - open
+T notion - base
+T report - open
+T sensor - base
+T timers_verb offered closed set alarm repeat remind cancel cancel_all
+T timers_own own closed query
+T timers_report report closed started armed rang cancelled kept
+T timers_notion notion closed timer alarm reminder
+H does
+h alarm begin timer
+h cancel end timer
+h cancel_all end timer
+h remind begin timer
+h repeat begin timer
+h set begin timer
+H drafts
+H filled
+H fits
+h alarm
+h cancel
+h cancel_all
+h remind
+h repeat
+h set
+H gives
+h armed scene
+h armed timer
+h cancelled timer
+h kept timer
+h rang timer
+h started timer
+H happened
+H measures
+H notes
+H opens_wait
+H passes
+h *own
+h query
+H persons
+h cancel_all
+H proposes
+H raises
+H replays
+h *replayed
+H runs
+H shows
+H stands_for
+h alarm broad timer
+h reminder broad timer
+h timer exact timer
+H told_by
+h alarm at any
+h cancel number any
+h remind occasion any
+h repeat at any
+h repeat every any
+h set minutes any
+H usual

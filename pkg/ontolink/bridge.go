@@ -184,6 +184,8 @@ type Bridge struct {
 	Told     *Told               `yaml:"told"` // its host's tool told what the rules did with each act
 
 	Verbs map[string]bool `yaml:"-"` // the domain's own verbs (its intent.yaml)
+	// Measures: what each of its sensors observes when it reads true (a port's rows)
+	Measures map[string]Measure `yaml:"-"`
 }
 
 func sorted[V any](m map[string]V) []string {
@@ -198,7 +200,7 @@ func sorted[V any](m map[string]V) []string {
 // check: the reasons a bridge is refused; none when it is accepted.
 func (b *Bridge) check(t *Tables, speaks string, verbs, slots map[string]bool) []string {
 	var why []string
-	if speaks != "" && b.Ontology != speaks {
+	if speaks != "" && b.Ontology != speaks && b.Ontology != spoken {
 		why = append(why, fmt.Sprintf("it speaks '%s', this Nina has '%s'", b.Ontology, speaks))
 	}
 	usable := map[string]bool{}

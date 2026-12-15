@@ -1,0 +1,12 @@
+# The recalled request is evaluated again through the bridge of the domain that owns it.
+plugin: habits
+domain: habits
+ontology: nina_ontology 2
+kind: replays
+# Retrieval reports the recorded request to its own card. The history match authorizes no deed itself.
+offers: {}
+own: {}
+reports:
+  seeking: {}
+  replay: {frame: [domain]}
+noted: {}
