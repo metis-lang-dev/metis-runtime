@@ -1,6 +1,6 @@
 # metis rows — catalog kitchen_port v1; GENERATED, do not edit.
 W 1
-E offering offered does fits told_by usual persons filled runs
+E offering offered does fits told_by usual persons filled runs fired_by approved_for
 E owning own passes drafts runs
 E replaying replayed replays
 E naming notion stands_for
@@ -19,6 +19,7 @@ T kitchen_own own closed next
 T kitchen_command command closed start pause resume stop next
 T kitchen_report report closed wait_begun lacking completed failed
 T kitchen_notion notion closed cooking recipe ingredient steam
+H approved_for
 H does
 h cook begin cooking
 h pause pause cooking
@@ -26,6 +27,7 @@ h resume resume cooking
 h stop end cooking
 H drafts
 H filled
+H fired_by
 H fits
 h cook
 h pause

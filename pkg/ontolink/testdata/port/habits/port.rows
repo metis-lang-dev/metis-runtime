@@ -1,6 +1,6 @@
 # metis rows — catalog habits_port v1; GENERATED, do not edit.
 W 1
-E offering offered does fits told_by usual persons filled runs
+E offering offered does fits told_by usual persons filled runs fired_by approved_for
 E owning own passes drafts runs
 E replaying replayed replays
 E naming notion stands_for
@@ -16,9 +16,11 @@ T report - open
 T sensor - base
 T habits_again replayed closed again usual
 T habits_report report closed seeking replay
+H approved_for
 H does
 H drafts
 H filled
+H fired_by
 H fits
 H gives
 h replay domain

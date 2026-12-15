@@ -1,6 +1,6 @@
 # metis rows — catalog air_port v1; GENERATED, do not edit.
 W 1
-E offering offered does fits told_by usual persons filled runs
+E offering offered does fits told_by usual persons filled runs fired_by approved_for
 E owning own passes drafts runs
 E replaying replayed replays
 E naming notion stands_for
@@ -18,6 +18,7 @@ T air_verb offered closed on off night boost normal winter_on winter_off heat_on
 T air_own own closed query
 T air_notion notion closed ventilation heater
 T air_sensor sensor closed out_cold
+H approved_for
 H does
 h boost set airing
 h heat_off end heating
@@ -30,6 +31,7 @@ h winter_off set airing
 h winter_on set airing
 H drafts
 H filled
+H fired_by
 H fits
 h boost
 h heat_off

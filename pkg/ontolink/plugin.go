@@ -111,7 +111,9 @@ func Load(t *Tables, k Package) (*Plugin, error) {
 		}
 	}
 	cmd := func(verb, c string) {
-		if !takes["cmd("+c+")"] {
+		if c == "" {
+			why = append(why, verb+": its port says no command its rules run for it (runs)")
+		} else if !takes["cmd("+c+")"] {
 			why = append(why, fmt.Sprintf("%s: its rules take no command %q", verb, c))
 		}
 	}

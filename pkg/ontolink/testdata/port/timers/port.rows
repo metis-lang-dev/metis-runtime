@@ -1,6 +1,6 @@
 # metis rows — catalog timers_port v1; GENERATED, do not edit.
 W 1
-E offering offered does fits told_by usual persons filled runs
+E offering offered does fits told_by usual persons filled runs fired_by approved_for
 E owning own passes drafts runs
 E replaying replayed replays
 E naming notion stands_for
@@ -18,6 +18,7 @@ T timers_verb offered closed set alarm repeat remind cancel cancel_all
 T timers_own own closed query
 T timers_report report closed started armed rang cancelled kept
 T timers_notion notion closed timer alarm reminder
+H approved_for
 H does
 h alarm begin timer
 h cancel end timer
@@ -27,6 +28,7 @@ h repeat begin timer
 h set begin timer
 H drafts
 H filled
+H fired_by
 H fits
 h alarm
 h cancel

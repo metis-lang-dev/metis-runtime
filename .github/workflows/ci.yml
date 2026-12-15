@@ -5,7 +5,7 @@ on:
   pull_request:
 
 env:
-  METIS_LANG_COMMIT: dd54297ca82d9a084ab158f2539411a41e2c5907   # programs carried as rules, open types (metis-lang spec 21)
+  METIS_LANG_COMMIT: b78280308dc0b3e31192f88f6b3eb7e8ade957f8   # interfaces' exact and optional rows, metisc --rows (metis-lang spec 21 §4)
 
 jobs:
   go:
