@@ -162,7 +162,7 @@ func (mp *Mapper) resolve(typ, arg string, args map[string]any, used *[]string, 
 		if fb := mp.Card.Fallback[typ]; fb != "" && fallback && len(mp.Card.Handles[typ]) == 0 {
 			return fb, ""
 		}
-		return "", "no " + arg + " given"
+		return "", Unplaced{Why: NotGiven, Slot: arg}.Text()
 	}
 	if vals, ok := mp.Card.Values[typ]; ok {
 		key := pyStr(v)
@@ -172,7 +172,7 @@ func (mp *Mapper) resolve(typ, arg string, args map[string]any, used *[]string, 
 		*used = append(*used, arg)
 		c, ok := vals[key]
 		if !ok || c == nil || pyStr(c) == "" {
-			return "", fmt.Sprintf("%s %s is not a %s here", arg, pyRepr(v), typ)
+			return "", Unplaced{Why: NotAValue, Slot: arg, Type: typ, Word: pyStr(v), said: v}.Text()
 		}
 		return pyStr(c), ""
 	}
@@ -200,7 +200,7 @@ func (mp *Mapper) resolve(typ, arg string, args map[string]any, used *[]string, 
 	if t, ok := args["tag_id"]; ok {
 		tail = " " + pyStr(t)
 	}
-	return "", fmt.Sprintf("no %s for %s %s", typ, arg, pyRepr(desc(v)+tail))
+	return "", Unplaced{Why: NoneThere, Slot: arg, Type: typ, Word: desc(v) + tail}.Text()
 }
 
 // Map resolves one intent: a Mapped, or the error text (py's Unmapped).

@@ -48,6 +48,9 @@ type Device interface {
 type Outcome struct {
 	Status string `json:"status"`
 	Text   string `json:"text"`
+	// Unplaced: the card could not place an argument of the call (an error, its Text the mapper's own words):
+	// which, and why, for the host to ask the person or to say what is not there.
+	Unplaced *dagent.Unplaced `json:"unplaced,omitempty"`
 }
 
 // Reasoning is one reply of the rules worth telling: an outcome (Kind result), a thing noticed
@@ -310,7 +313,7 @@ func (s *Service) Call(ctx context.Context, tool string, args map[string]any) Ou
 		known = known || n == d
 	}
 	if !known {
-		return Outcome{"error", fmt.Sprintf("no package %s (one of %s)", d, strings.Join(s.o.Packages, ", "))}
+		return Outcome{Status: "error", Text: fmt.Sprintf("no package %s (one of %s)", d, strings.Join(s.o.Packages, ", "))}
 	}
 	a := map[string]any{}
 	for k, v := range args {
@@ -319,7 +322,7 @@ func (s *Service) Call(ctx context.Context, tool string, args map[string]any) Ou
 	verb, _ := a["intent"].(string)
 	delete(a, "intent")
 	if verb == "" {
-		return Outcome{"error", "the call needs an intent"}
+		return Outcome{Status: "error", Text: "the call needs an intent"}
 	}
 	out := make(chan Outcome, 1)
 	s.mu.Lock()
@@ -343,7 +346,7 @@ func (s *Service) Call(ctx context.Context, tool string, args map[string]any) Ou
 	case o := <-out:
 		return o
 	case <-ctx.Done():
-		return Outcome{"pending", "the rules have not decided yet; the outcome will come in REASONING"}
+		return Outcome{Status: "pending", Text: "the rules have not decided yet; the outcome will come in REASONING"}
 	}
 }
 
@@ -578,12 +581,15 @@ func (s *Service) reply(r map[string]any) {
 		}
 		switch {
 		case kind == "error":
-			o := Outcome{"error", fmt.Sprint(r["error"])}
+			o := Outcome{Status: "error", Text: fmt.Sprint(r["error"])}
+			if strings.HasPrefix(o.Text, "mapper: ") {
+				o.Unplaced = dagent.ParseUnplaced(o.Text)
+			}
 			ch <- o
 			delete(s.pending, id)
 			s.ended(id, "", o)
 		case kind == "result" && final[status]:
-			o := Outcome{status, text}
+			o := Outcome{Status: status, Text: text}
 			ref, _ := r["ref"].(map[string]any)
 			rule, _ := ref["event"].(string)
 			ch <- o

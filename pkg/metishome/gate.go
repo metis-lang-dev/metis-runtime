@@ -87,12 +87,12 @@ func (s *Service) Yes(ctx context.Context, id string) Outcome {
 	g, can := s.o.Gate.(Confirmer)
 	if !ok || !can {
 		s.mu.Unlock()
-		return Outcome{"refused", "Nothing was done: no such request waits for a yes."}
+		return Outcome{Status: "refused", Text: "Nothing was done: no such request waits for a yes."}
 	}
 	if !time.Now().Before(d.v.Until) {
 		s.gateRow("refused", d.q, "the yes came too late")
 		s.mu.Unlock()
-		return Outcome{"refused", "Nothing was done: the yes came too late. Ask for it again."}
+		return Outcome{Status: "refused", Text: "Nothing was done: the yes came too late. Ask for it again."}
 	}
 	var v Verdict
 	err := guarded("the gate", func() (err error) { v, err = g.Confirm(d.q, d.v, role); return })
@@ -100,11 +100,11 @@ func (s *Service) Yes(ctx context.Context, id string) Outcome {
 	case err != nil:
 		s.gateRow("failed", d.q, err.Error())
 		s.mu.Unlock()
-		return Outcome{"error", GateFailed}
+		return Outcome{Status: "error", Text: GateFailed}
 	case !v.OK:
 		s.gateRow("refused", d.q, v.Text)
 		s.mu.Unlock()
-		return Outcome{"refused", v.Text}
+		return Outcome{Status: "refused", Text: v.Text}
 	}
 	s.gateRow("released", d.q, "a yes by "+role)
 	s.passed[id] = passed{d.q, v, time.Now()}
@@ -114,7 +114,7 @@ func (s *Service) Yes(ctx context.Context, id string) Outcome {
 	case o := <-out:
 		return o
 	case <-ctx.Done():
-		return Outcome{"pending", "the rules have not decided yet; the outcome will come in REASONING"}
+		return Outcome{Status: "pending", Text: "the rules have not decided yet; the outcome will come in REASONING"}
 	}
 }
 
@@ -199,7 +199,7 @@ func (s *Service) askWaiting() {
 			continue
 		case busy:
 			s.gateRow("busy", w.q, fmt.Sprintf("for %d beats", w.beats))
-			o = &Outcome{"busy", GateBusy}
+			o = &Outcome{Status: "busy", Text: GateBusy}
 		case o == nil:
 			s.send(w.q, w.out)
 			continue
@@ -270,7 +270,7 @@ func (s *Service) askGate(q Request) (o *Outcome, busy bool) {
 		return nil, true
 	case err != nil:
 		s.gateRow("failed", q, err.Error())
-		return &Outcome{"error", GateFailed}, false
+		return &Outcome{Status: "error", Text: GateFailed}, false
 	case !v.OK && !v.Until.IsZero():
 		for id, d := range s.doubted { // the ones nobody said yes to in time
 			if !time.Now().Before(d.v.Until) {
@@ -279,10 +279,10 @@ func (s *Service) askGate(q Request) (o *Outcome, busy bool) {
 		}
 		s.doubted[q.ID] = passed{q, v, time.Now()}
 		s.gateRow("doubted", q, v.Text)
-		return &Outcome{"doubted", v.Text}, false
+		return &Outcome{Status: "doubted", Text: v.Text}, false
 	case !v.OK:
 		s.gateRow("refused", q, v.Text)
-		return &Outcome{"refused", v.Text}, false
+		return &Outcome{Status: "refused", Text: v.Text}, false
 	}
 	s.gateRow("passed", q, "")
 	s.passed[q.ID] = passed{q, v, time.Now()}
@@ -322,7 +322,7 @@ func (s *Service) sweep(now time.Time) {
 	sort.Slice(ids, func(i, j int) bool { return s.passed[ids[i]].at.Before(s.passed[ids[j]].at) })
 	for _, id := range ids {
 		q := s.passed[id].q
-		s.ended(id, "", Outcome{"expired", "no outcome came"})
+		s.ended(id, "", Outcome{Status: "expired", Text: "no outcome came"})
 		if len(s.expired) >= 256 { // only to name a late outcome: not a memory
 			s.expired = map[string]Request{}
 		}

@@ -211,7 +211,7 @@ func TestARequestWithNoOutcomeExpires(t *testing.T) {
 	s.mu.Lock()
 	s.sweep(time.Now())
 	s.sweep(time.Now())
-	s.ended(id, "", Outcome{"done", "late"})
+	s.ended(id, "", Outcome{Status: "done", Text: "late"})
 	left, late := len(s.passed), len(s.expired)
 	s.mu.Unlock()
 	if e := g.ends(); len(e) != 1 || e[0] != id+" tok expired" || left != 0 || late != 0 {
@@ -297,7 +297,7 @@ func TestADirectorThatStaysBusyEndsTheRequestAsBusy(t *testing.T) {
 	case <-time.After(50 * time.Millisecond):
 	}
 	s.Beat()
-	if o := <-out; o != (Outcome{"busy", GateBusy}) {
+	if o := <-out; o != (Outcome{Status: "busy", Text: GateBusy}) {
 		t.Errorf("%+v", o)
 	}
 	if dev.count() != 0 || len(g.ends()) != 0 || len(s.waiting) != 0 || len(s.pending) != 0 || len(s.passed) != 0 {

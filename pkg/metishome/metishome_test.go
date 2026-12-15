@@ -3,6 +3,7 @@ package metishome
 import (
 	"context"
 	"fmt"
+	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -431,5 +432,33 @@ func TestABeatSettlesTheWorldOnce(t *testing.T) {
 	defer mu.Unlock()
 	if settles -= before; settles != 6 {
 		t.Fatalf("%d settles in 6 beats, want one a beat", settles)
+	}
+}
+
+// TestWhatTheCardCouldNotPlaceComesWithTheOutcome: a call whose argument the card cannot place ends as an error
+// whose text is the mapper's own words, and the Outcome says which argument and why (dagent.Unplaced), so a host
+// asks or refuses from that and not from the words. CONTROL: a call the card places has none, and neither has a
+// thing the home lacks where the card has a standing handle for it (air's): the rules refuse that themselves.
+func TestWhatTheCardCouldNotPlaceComesWithTheOutcome(t *testing.T) {
+	t.Setenv("METIS_HOME_HA", "")
+	s, err := Open(Options{Root: homeWorld(t), Records: "off", Packages: []string{"air"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer beating(s)()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	o := s.Call(ctx, "home_air", map[string]any{"intent": "ON"})
+	if o.Status != "error" || o.Unplaced == nil || o.Unplaced.Why != dagent.NotGiven || o.Unplaced.Slot != "device" ||
+		o.Text != "mapper: "+o.Unplaced.Text() {
+		t.Errorf("no device: %+v (unplaced %+v)", o, o.Unplaced)
+	}
+	for _, args := range []map[string]any{
+		{"intent": "ON", "device": "lab ventilation"},
+		{"intent": "ON", "device": "loft heater"},
+	} {
+		if o := s.Call(ctx, "home_air", args); o.Status == "error" || o.Unplaced != nil {
+			t.Errorf("CONTROL %v: %+v (unplaced %+v)", args, o, o.Unplaced)
+		}
 	}
 }
