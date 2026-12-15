@@ -5,7 +5,7 @@ on:
   pull_request:
 
 env:
-  METIS_LANG_COMMIT: b78280308dc0b3e31192f88f6b3eb7e8ade957f8   # interfaces' exact and optional rows, metisc --rows (metis-lang spec 21 §4)
+  METIS_LANG_COMMIT: d1cdc30ec81d69882fe7cabac2f1c402a7ec67a9   # the matcher remembers what it found; a member twice in a static row (spec 21 §3)
 
 jobs:
   go:
