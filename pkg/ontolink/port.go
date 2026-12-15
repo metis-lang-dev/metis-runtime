@@ -3,6 +3,7 @@ package ontolink
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -24,51 +25,120 @@ var portRows = map[string]int{"does": 3, "fits": 1, "passes": 1, "replays": 1, "
 	"filled": 3, "runs": 2, "fired_by": 2, "approved_for": 3, "drafts": 2, "stands_for": 3, "reports": 1, "gives": 2, "raises": 3, "shows": 3, "proposes": 3,
 	"happened": 3, "opens_wait": 1, "notes": 3, "measures": 4}
 
-// readRows: each predicate's rows, without those that stand for a type's members yet to come (`*t`).
+// readRows: each predicate's rows. A row over a type's members yet to come (`*t`, metis-lang spec 21 §3) stands for
+// every member of t: is_a's (`*ha_fan airing`: every ha_fan is an airing) say what class of hers each of the plugin's
+// device types is, and a cell `*t` elsewhere is read as that class (classOf). A row whose first cell is such a member
+// says nothing of a verb, a notion or a sensor of the plugin's own, and is left out, as it was. `W 2` (a cell `=i`:
+// the same member as cell i) is read too; no row of a port needs one.
 func readRows(rows string) (map[string][][]string, error) {
+	table, _, err := readTyped(rows)
+	return table, err
+}
+
+// portTypes: what the port's type lines say, for the members it has rows over: each type's parent, and the class of
+// hers each device type is (its is_a; spec 21 §4: one, where her ontology asks `one is_a`).
+type portTypes struct {
+	parent map[string]string
+	isA    map[string]string
+}
+
+// classOf: the class of hers a member of t is: its own is_a, else its parent's.
+func (p portTypes) classOf(t string) (string, bool) {
+	for seen := 0; t != "" && seen < 64; seen++ {
+		if k, ok := p.isA[t]; ok {
+			return k, true
+		}
+		t = p.parent[t]
+	}
+	return "", false
+}
+
+func readTyped(rows string) (map[string][][]string, portTypes, error) {
+	types := portTypes{parent: map[string]string{}, isA: map[string]string{}}
 	lines := strings.Split(strings.TrimRight(rows, "\n"), "\n")
 	for len(lines) > 0 && strings.HasPrefix(lines[0], "#") {
 		lines = lines[1:]
 	}
-	if len(lines) == 0 || lines[0] != "W 1" {
-		return nil, fmt.Errorf("no port: its first line is not `W 1` (metisc --rows)")
+	if len(lines) == 0 || (lines[0] != "W 1" && lines[0] != "W 2") {
+		return nil, types, fmt.Errorf("no port: its first line is not `W 1` (metisc --rows)")
 	}
 	table, pred := map[string][][]string{}, ""
+	var members [][]string // is_a's rows, read when every line is
 	for i, l := range lines[1:] {
 		f := strings.Fields(l)
 		switch {
 		case len(f) == 0:
-		case f[0] == "E" || f[0] == "T":
+		case f[0] == "E":
 			pred = ""
+		case f[0] == "T":
+			pred = ""
+			if len(f) >= 3 && f[2] != "-" {
+				types.parent[f[1]] = f[2]
+			}
 		case f[0] == "H" && len(f) == 2:
 			pred = f[1]
 			table[pred] = nil
 		case f[0] == "h" && pred != "" && len(f) > 1:
 			if n, known := portRows[pred]; known && len(f)-1 != n {
-				return nil, fmt.Errorf("%s %s: %d values, not %d", pred, strings.Join(f[1:], " "), len(f)-1, n)
+				return nil, types, fmt.Errorf("%s %s: %d values, not %d", pred, strings.Join(f[1:], " "), len(f)-1, n)
 			}
-			if !strings.HasPrefix(f[1], "*") {
+			if pred == "is_a" {
+				members = append(members, f[1:])
+			} else if !strings.HasPrefix(f[1], "*") {
 				table[pred] = append(table[pred], f[1:])
 			}
 		default:
-			return nil, fmt.Errorf("line %d: %q is no line of a port", i+2, l)
+			return nil, types, fmt.Errorf("line %d: %q is no line of a port", i+2, l)
 		}
 	}
 	for _, p := range sorted(portRows) {
 		if _, there := table[p]; !there {
-			return nil, fmt.Errorf("it says nothing under %s: it was built against another port.llp", p)
+			return nil, types, fmt.Errorf("it says nothing under %s: it was built against another port.llp", p)
 		}
 	}
-	return table, nil
+	for _, r := range members {
+		if len(r) != 2 || !strings.HasPrefix(r[0], "*") {
+			continue // a constant of hers that is_a names: no device type of the plugin's
+		}
+		t := r[0][1:]
+		if was, twice := types.isA[t]; twice && was != r[1] {
+			return nil, types, fmt.Errorf("is_a: a %s is both %s and %s: her ontology asks for one", t, was, r[1])
+		}
+		types.isA[t] = r[1]
+	}
+	for _, rs := range table {
+		for _, r := range rs {
+			for i, c := range r {
+				if strings.HasPrefix(c, "=") { // W 2: the member of an earlier cell
+					if j, err := strconv.Atoi(c[1:]); err == nil && j >= 0 && j < i {
+						r[i] = r[j]
+					}
+				}
+			}
+		}
+	}
+	return table, types, nil
 }
 
 // ReadPort reads a domain's rows into what her link knows of it. verbs: the domain's own (its intent.yaml), whose
 // spelling a verb keeps (a constant of the language is in lower case: heat_on is HEAT_ON); nil for a member with no
 // card, its rules' own commands.
 func ReadPort(domain, rows string, verbs map[string]bool) (*Bridge, error) {
-	table, err := readRows(rows)
+	table, types, err := readTyped(rows)
 	if err != nil {
 		return nil, err
+	}
+	// a cell `*t` of a class: what class of hers a member of the plugin's device type t is (its is_a)
+	var untyped []string
+	class := func(c string) (string, string) {
+		if !strings.HasPrefix(c, "*") {
+			return c, ""
+		}
+		if k, ok := types.classOf(c[1:]); ok {
+			return k, c[1:]
+		}
+		untyped = append(untyped, c[1:])
+		return c, c[1:]
 	}
 	spelt := map[string]string{}
 	for _, v := range sorted(verbs) {
@@ -93,7 +163,12 @@ func ReadPort(domain, rows string, verbs map[string]bool) (*Bridge, error) {
 		Offers: map[string]Offer{}, Own: map[string]Own{}, Reports: map[string]Report{}, Noted: map[string][]string{},
 		Measures: map[string]Measure{}}
 	for _, r := range table["does"] {
-		b.Offers[verb(r[0])] = Offer{Deed: r[1], Class: r[2]}
+		k, device := class(r[2])
+		v := verb(r[0])
+		if o, twice := b.Offers[v]; twice && (o.Deed != r[1] || o.Class != k) {
+			return nil, fmt.Errorf("does: %s is %s %s and %s %s: one deed on one class", v, o.Deed, o.Class, r[1], k)
+		}
+		b.Offers[v] = Offer{Deed: r[1], Class: k, Device: device}
 	}
 	for _, r := range table["passes"] {
 		b.Own[verb(r[0])] = Own{Effects: "state"}
@@ -148,7 +223,13 @@ func ReadPort(domain, rows string, verbs map[string]bool) (*Bridge, error) {
 	own("runs", func(o *Own, r []string) { o.Cmd = r[1] })
 	own("drafts", func(o *Own, r []string) { o.Toward = verb(r[1]) })
 	for _, r := range table["stands_for"] {
-		b.Concepts[r[0]] = Concept{Match: r[1], Class: r[2]}
+		k, _ := class(r[2])
+		b.Concepts[r[0]] = Concept{Match: r[1], Class: k}
+	}
+	for _, p := range []string{"raises", "shows", "proposes", "happened", "notes"} {
+		for _, r := range table[p] {
+			r[2], _ = class(r[2])
+		}
 	}
 	report := func(p string, change func(m *Report, r []string)) {
 		for _, r := range table[p] {
@@ -172,6 +253,10 @@ func ReadPort(domain, rows string, verbs map[string]bool) (*Bridge, error) {
 	}
 	for _, r := range table["measures"] {
 		b.Measures[r[0]] = Measure{r[1], r[2], r[3]}
+	}
+	if len(untyped) > 0 {
+		slices.Sort(untyped)
+		return nil, fmt.Errorf("no class of hers for the members of %s: is_a says nothing of them", strings.Join(slices.Compact(untyped), ", "))
 	}
 	if len(unknown) > 0 {
 		slices.Sort(unknown)

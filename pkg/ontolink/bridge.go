@@ -121,9 +121,12 @@ func (t *Tables) within(class, other string) bool {
 
 // Offer: one of a plugin's verbs, as a deed on one of her classes.
 type Offer struct {
-	Deed  string            `yaml:"deed"`
-	Class string            `yaml:"class"`
-	Where map[string]string `yaml:"where"` // what of the frame tells it from the domain's other verbs for this deed
+	Deed  string `yaml:"deed"`
+	Class string `yaml:"class"`
+	// Device: the plugin's own type of thing the verb acts on (`does(on, begin, X) :- X : ha_fan.`), whose is_a gave
+	// Class; empty where its port names a class of hers outright
+	Device string            `yaml:"device,omitempty"`
+	Where  map[string]string `yaml:"where"` // what of the frame tells it from the domain's other verbs for this deed
 	// Default: the verb her own proposal means when several verbs are one deed and it says nothing more (so it has no
 	// where; at most one for a deed on a class). Hers false: a verb her own proposals never use (nothing can show what
 	// an infrared key did).
