@@ -219,6 +219,12 @@ func WithRole(ctx context.Context, role string) context.Context {
 	return context.WithValue(ctx, roleKey{}, role)
 }
 
+// RoleOf: who asks in the calls made with the context ("": nobody said).
+func RoleOf(ctx context.Context) string {
+	role, _ := ctx.Value(roleKey{}).(string)
+	return role
+}
+
 type passed struct {
 	q  Request
 	v  Verdict

@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -28,6 +29,7 @@ type rig struct {
 	carried  []Proposal
 	said     []Said
 	readings []string // the world's, for every question
+	family   []string // the world's family going_on | still in its home (nina-narratives influence), for every question
 }
 
 var built struct {
@@ -113,7 +115,10 @@ func newRig(t *testing.T) *rig {
 		t.Fatal(err)
 	}
 	r.Link = &Link{D: MemberDirector{r.dir}, T: tb, Plugins: map[string]*Plugin{}}
-	r.World = func(Frame) []string { return r.readings }
+	// the rig's home has a window opener, an air conditioner, a heater and a dehumidifier, none of them on: each class
+	// a device keeps there is still (nina-narratives activity: kept; her own begin of one waits for it)
+	r.family = []string{"still(airing,here)", "still(cooling,here)", "still(heating,here)", "still(dehumidifying,here)"}
+	r.World = func(Frame) []string { return append(slices.Clone(r.readings), r.family...) }
 	r.Carry = func(p Proposal) { r.carried = append(r.carried, p) }
 	r.Say = func(s Said) { r.said = append(r.said, s) }
 	b, why, err := ReadDomain(tb, "kitchen", filepath.Join(src, "plugins", "kitchen"))

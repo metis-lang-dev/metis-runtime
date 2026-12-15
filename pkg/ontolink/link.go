@@ -288,6 +288,7 @@ type Link struct {
 	nticket int
 	owes    []owed
 	did     map[string]string // a plugin's class → the deed a person asked for and she did last on it (happened)
+	passes  map[string]pass   // a device's call her answer to everything there admitted (sweep.go AskAll)
 }
 
 func (l *Link) log(from, to, what, cause string) {
@@ -505,6 +506,11 @@ func (l *Link) ask(role, plugin, verb string, slots Frame) (Ticket, Outcome, err
 			edge, manner = fmt.Sprintf("resent(%s,%s)", o.Deed, o.Class), "again"
 		case "while":
 			edge, manner = fmt.Sprintf("lent(%s,%s)", o.Deed, o.Class), "while"
+		}
+	}
+	if force == "" && back == "" && manner == "" { // admitted already: asked once for everything there (sweep.go)
+		if t, ok := l.passed(role, plugin, verb, o, f, cause); ok {
+			return t, Outcome{Status: "admitted", Deed: o.Deed, Class: o.Class}, nil
 		}
 	}
 	err := l.flush() // what she is owed comes first: the answer may depend on it

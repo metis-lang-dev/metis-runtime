@@ -153,6 +153,25 @@ func (g *Gate) Ask(q metishome.Request) (metishome.Verdict, error) {
 	return metishome.Verdict{Text: declinedText(o)}, nil
 }
 
+// AskAll: a request of a card's verb for everything under CLASS there, asked of her rules once (Link.AskAll), as Ask
+// asks one: its role as As says, its frame its slots. → each class's outcome, and the text a declined one is told by.
+func (g *Gate) AskAll(q metishome.Request, class string, devices map[string]string, there []string) (map[string]Outcome, error) {
+	role := q.Role
+	if g.As != nil {
+		role = g.As(q)
+	}
+	f := Frame{}
+	for k, v := range q.Args {
+		if v != nil {
+			f[k] = fmt.Sprint(v)
+		}
+	}
+	return g.L.AskAll(role, q.Domain, q.Verb, class, devices, there, f)
+}
+
+// DeclinedText: what a declined outcome is told as.
+func DeclinedText(o Outcome) string { return declinedText(o) }
+
 func declinedText(o Outcome) string {
 	switch o.Reason {
 	case "not_allowed":
@@ -173,6 +192,8 @@ func declinedText(o Outcome) string {
 		return "Not done: it was asked for a while, and this cannot be taken back."
 	case "no_way_back":
 		return "Not done: it was asked for a while, and I know no way to put it back afterwards. Ask the person whether to do it and leave it so."
+	case "not_asked":
+		return "Not asked: nothing of it to " + o.Deed + " there (it is so already, or it makes no sense on it)."
 	case "deferred":
 		return "Not done yet: it depends on something that is not known yet. Find that out first and then ask for it as a request, or keep it as a routine that starts when it is so."
 	}
