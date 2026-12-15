@@ -332,7 +332,7 @@ func (t *TemplateConsult) named(question string) []string {
 	for _, c := range init {
 		atoms[c.Atom] = true
 	}
-	for _, e := range t.Sh.P.Defs() {
+	for e := range t.Sh.P.Every(nil) {
 		for _, cs := range [][]rt.Count{e.Consume, e.Produce, e.Persist} {
 			for _, c := range cs {
 				atoms[c.Atom] = true

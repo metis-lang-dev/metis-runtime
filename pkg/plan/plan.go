@@ -142,6 +142,10 @@ func Open(artifact, decl string) (*Planner, error) {
 		p.Close()
 		return nil, err
 	}
+	if p.Matched() {
+		p.Close()
+		return nil, fmt.Errorf("%s: a search needs the program's events, and it is carried as its rules", artifact)
+	}
 	for _, d := range p.Defs() {
 		pl.evs = append(pl.evs, d)
 	}

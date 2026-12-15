@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/metis-lang-dev/metis-runtime/internal/rt"
 	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
 	"gopkg.in/yaml.v3"
 )
@@ -135,6 +136,23 @@ func (s *Service) choiceSpecs(names []string, composed bool) (map[string]map[str
 	return out, nil
 }
 
+// choiceRules: of a program carried as its rules, those a binding looks at: the choice stages' own, and the ones that
+// read an answer or the person's presence. nil (all) for a ground program.
+func choiceRules(p *rt.Program, stages map[string]choiceStage) func(string) bool {
+	answers := p.Touching("chosen", "declined", "person_chooses")
+	if answers == nil {
+		return nil
+	}
+	return func(rule string) bool {
+		for _, st := range stages {
+			if slices.Contains(st.Rules, rule) {
+				return true
+			}
+		}
+		return answers(rule)
+	}
+}
+
 func (s *Service) bindChoices(c *dagent.Composition, domains *dagent.Domains) error {
 	var names []string
 	for _, member := range c.Members {
@@ -156,8 +174,10 @@ func (s *Service) bindChoices(c *dagent.Composition, domains *dagent.Domains) er
 		}}
 		matched := map[string]map[string]bool{}
 		var mask []int
+		var masked []string
+		keep := choiceRules(p, stages)
 		needsPerson := false
-		for i, event := range p.Defs() {
+		for event := range p.Every(keep) {
 			for _, atom := range event.Consume {
 				if chosenAtom.MatchString(atom.Atom) {
 					m.readings[atom.Atom] = true
@@ -169,7 +189,10 @@ func (s *Service) bindChoices(c *dagent.Composition, domains *dagent.Domains) er
 			stage := p.Stages[event.Stage]
 			rule, _, _ := strings.Cut(event.Name, "[")
 			if event.Post < 0 && slices.Contains(stages[stage].Rules, rule) {
-				mask = append(mask, i)
+				mask = append(mask, event.Index)
+				if !slices.Contains(masked, rule) {
+					masked = append(masked, rule)
+				}
 				if matched[stage] == nil {
 					matched[stage] = map[string]bool{}
 				}
@@ -186,7 +209,12 @@ func (s *Service) bindChoices(c *dagent.Composition, domains *dagent.Domains) er
 		if len(m.readings) == 0 {
 			return fmt.Errorf("%s: no grounded chosen or declined reading for its choice binding", name)
 		}
-		if err := p.MaskClauses(mask); err != nil {
+		if p.Matched() { // its events have no index before they are met
+			err, mask = p.MaskRules(masked), nil
+		} else {
+			err = p.MaskClauses(mask)
+		}
+		if err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
 		if needsPerson && m.counts()["person_chooses"] == 0 && !s.tick.TakeReading(name, "person_chooses") {

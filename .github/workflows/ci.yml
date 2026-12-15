@@ -5,7 +5,7 @@ on:
   pull_request:
 
 env:
-  METIS_LANG_COMMIT: 1728d03baf1db5f620332020948167b18718785d   # libmetis_rt ABI 4: the program read through the handle (metis-lang#6)
+  METIS_LANG_COMMIT: dd54297ca82d9a084ab158f2539411a41e2c5907   # programs carried as rules, open types (metis-lang spec 21)
 
 jobs:
   go:

@@ -320,6 +320,20 @@ func (m *HomeMap) topology(r map[string]bool) {
 	}
 }
 
+// memberTypes: the map's section → the open type of the rules its roles are of (devices/shared/home_map.llp).
+var memberTypes = [][2]string{{"rooms", "room"}, {"lights", "light"}, {"units", "ventilator"}, {"tvs", "tv"}, {"ir", "irdev"}}
+
+// Members are what the home has, as the map binds it, for the rules that range over it (dagent.Peopled).
+func (m *HomeMap) Members() [][2]string {
+	var out [][2]string
+	for _, s := range memberTypes {
+		for _, role := range m.section(s[0]) {
+			out = append(out, [2]string{s[1], role})
+		}
+	}
+	return out
+}
+
 // handleKinds: an intent's handle kind → the map's section.
 var handleKinds = map[string]string{"light": "lights", "unit": "units", "tv": "tvs", "irdev": "ir", "room": "rooms"}
 
@@ -1752,6 +1766,9 @@ func homeLevel(r map[string]bool, pred, key string, p *float64) {
 func phi(x float64) float64 { return 0.5 * (1 + math.Erf(x/math.Sqrt2)) }
 
 // Ports is what the view reads and drives (a console's ports line).
+// Members are the home's rooms and devices (dagent.Peopled).
+func (v *HomeView) Members(int) [][2]string { return v.W.M.Members() }
+
 // HandleWords is the map's handles, for the package's card (dagent.HandleWords).
 func (v *HomeView) HandleWords() (map[string][]string, map[string][]string) {
 	return v.W.M.HandleWords()

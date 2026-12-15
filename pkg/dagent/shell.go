@@ -43,6 +43,7 @@ type Shell struct {
 	// makes no edit no fired event explains
 	BaseStage  string
 	BaseCounts map[string]int
+	Peopled    *people // who is there, asked before each beat (nil: the program has no open type, or no host tells)
 	// the why-cone (whycone.go): this run's id (in the replies' ref, nothing else reads it), the index of each
 	// atom's possible makers, and the beat a row fires in (the agent's; nil: 0)
 	Run    string
@@ -212,6 +213,9 @@ func (s *Shell) Tick(quietRows bool) (string, bool, error) {
 	if s.Plugin == nil {
 		return "", false, nil
 	}
+	if err := s.arrivals(); err != nil {
+		return "", false, err
+	}
 	lines, end := s.Plugin.Tick(s.Counts.Map())
 	if end {
 		return "", false, nil
@@ -245,6 +249,33 @@ func (s *Shell) Tick(quietRows bool) (string, bool, error) {
 	}
 	s.addRow(FiredRow{Kind: "exo", Stage: stage, Ev: ev})
 	return ev.Name, true, s.check()
+}
+
+// arrivals declares the members that came since the last beat. What they brought is a row of its own, an input as the
+// host's lines are, so the record holds where each atom came from.
+func (s *Shell) arrivals() error {
+	if s.Peopled == nil {
+		return nil
+	}
+	brought, err := s.Peopled.arrive(s.Counts)
+	if err != nil || len(brought) == 0 {
+		return err
+	}
+	at, _, err := s.P.Stage()
+	if err != nil {
+		return err
+	}
+	name := "do"
+	for _, c := range brought {
+		s.Counts.set(c.Atom, c.N)
+		name += " +" + c.Atom
+		if c.N > 1 {
+			name += fmt.Sprintf(" %d", c.N)
+		}
+	}
+	s.addRow(FiredRow{Kind: "exo", Stage: s.Stage, Ev: rt.Event{Index: -1, Canon: -1, Kind: "exo", Stage: at,
+		Post: at, Name: name, Produce: brought}})
+	return nil
 }
 
 // addRow is the one place a row is added (Sample, Tick, Adopt): the fired names, the rows, and the why-cone's index,

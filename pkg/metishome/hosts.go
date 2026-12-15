@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
 	"github.com/metis-lang-dev/metis-runtime/internal/host"
 	"github.com/metis-lang-dev/metis-runtime/internal/rt"
+	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
 )
 
 // Host is a package's Go host supplied by the agent that serves it (nina-live's own domains: the
@@ -108,6 +108,7 @@ func (x *hosted) levels(counts map[string]int) []string {
 	}
 	return out
 }
+
 // bind gives a host that reads the semantic world its world (a subject package's).
 func (x *hosted) bind() {
 	b, ok := x.h.(interface{ bind(*host.HomeSem) })
@@ -170,7 +171,25 @@ func (x *hosted) Name(handle string) (string, bool) {
 	return "", false
 }
 
+// Members: a Host that tells the members of its program's open types (dagent.Peopled).
+func (x *hosted) Members(coming int) [][2]string {
+	if p, ok := x.h.(dagent.Peopled); ok {
+		return p.Members(coming)
+	}
+	return nil
+}
+
+// Find: a Host that knows its members by what a person calls them (dagent.Finder).
+func (x *hosted) Find(kind, said string) (string, bool) {
+	if f, ok := x.h.(dagent.Finder); ok {
+		return f.Find(kind, said)
+	}
+	return "", false
+}
+
 var (
+	_ dagent.Peopled   = (*hosted)(nil)
+	_ dagent.Finder    = (*hosted)(nil)
 	_ dagent.Inner     = (*hosted)(nil)
 	_ dagent.Payloaded = (*hosted)(nil)
 	_ dagent.Namer     = (*hosted)(nil)

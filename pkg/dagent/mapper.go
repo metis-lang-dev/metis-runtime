@@ -26,7 +26,8 @@ type Mapped struct {
 // Mapper maps intents over a card.
 type Mapper struct {
 	Card     Card
-	Commands map[string]bool // the command predicates
+	Commands map[string]bool                        // the command predicates
+	Find     func(kind, said string) (string, bool) // the host's word for what the card does not list (nil: none)
 }
 
 // NewMapper is the mapper of a card.
@@ -190,6 +191,12 @@ func (mp *Mapper) resolve(typ, arg string, args map[string]any, used *[]string, 
 				*used = append(*used, "constraints")
 			}
 			return h.Name, ""
+		}
+	}
+	if mp.Find != nil {
+		if h, ok := mp.Find(typ, desc(v)); ok {
+			*used = append(*used, arg)
+			return h, ""
 		}
 	}
 	if fb := mp.Card.Fallback[typ]; fb != "" && fallback {

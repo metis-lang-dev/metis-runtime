@@ -67,15 +67,15 @@ var notRules = map[string]bool{"catalog": true, "provenance": true, "type": true
 type readsIndex struct {
 	lines []string
 	spans map[string]span
-	wire  []int32 // canonical (normative) index -> wire index: the order the table reads in
+	wire  []int32 // canonical (normative) index -> wire index: the order the table reads in; nil for a rule program
 	p     *rt.Program
 }
 
-// n is the number of events.
-func (x *readsIndex) n() int { return len(x.wire) }
-
-// byW is the wire event's canonical index.
+// byW is the wire event's canonical index. A rule program's events have none: there it is the wire index.
 func (x *readsIndex) byW(i int) int {
+	if x.p.Matched() {
+		return i
+	}
 	d, err := x.p.EventAt(i)
 	if err != nil {
 		return -1
@@ -85,10 +85,17 @@ func (x *readsIndex) byW(i int) int {
 
 // ev is the event at canonical index k, read from the runtime.
 func (x *readsIndex) ev(k int) tEv {
-	d, err := x.p.EventAt(int(x.wire[k]))
+	if !x.p.Matched() {
+		k = int(x.wire[k])
+	}
+	d, err := x.p.EventAt(k)
 	if err != nil {
 		return tEv{}
 	}
+	return x.row(d)
+}
+
+func (x *readsIndex) row(d rt.Def) tEv {
 	post := ""
 	if d.Post >= 0 && d.Post < len(x.p.Stages) {
 		post = x.p.Stages[d.Post]
@@ -100,8 +107,18 @@ func (x *readsIndex) ev(k int) tEv {
 	return tEv{d.Kind(), stage, post, d.Name, d.Consume, d.Produce, d.Persist}
 }
 
-// all ranges over the events in canonical order.
-func (x *readsIndex) all() func(func(int, tEv) bool) {
+// all ranges over what the rules that keep accepts can ever do: a ground program's events, in canonical order
+// (whatever keep says: the caller still looks), a rule program's rule by rule.
+func (x *readsIndex) all(keep func(rule string) bool) func(func(int, tEv) bool) {
+	if x.p.Matched() {
+		return func(yield func(int, tEv) bool) {
+			for d := range x.p.Every(keep) {
+				if !yield(-1, x.row(d)) {
+					return
+				}
+			}
+		}
+	}
 	return func(yield func(int, tEv) bool) {
 		for k := range x.wire {
 			if !yield(k, x.ev(k)) {
@@ -125,6 +142,10 @@ func (r *Reads) idx() *readsIndex {
 		x := &readsIndex{p: r.Sh.P}
 		x.lines = splitLines(r.Text)
 		x.spans = ruleSpans(x.lines)
+		if x.p.Matched() {
+			r.ix = x
+			return
+		}
 		n, _ := x.p.NEvents()
 		x.wire = make([]int32, n)
 		for i := 0; i < n; i++ { // canon is a permutation of the wire's indices
@@ -498,11 +519,19 @@ func (r *Reads) relevance() (*relevance, CGraph, []cand, error) {
 		}
 	}
 	inStage := map[string]bool{}
-	for _, e := range r.idx().all() {
-		n := r.src(e.Name)
-		if e.Stage == sh.Stage && !inStage[n] {
+	here := func(stage, name string) {
+		if n := r.src(name); stage == sh.Stage && !inStage[n] {
 			inStage[n] = true
 			rel.stage = append(rel.stage, n)
+		}
+	}
+	if r.Sh.P.Matched() {
+		for _, d := range r.Sh.P.Docs() {
+			here(d.Stage, d.Rule)
+		}
+	} else {
+		for _, e := range r.idx().all(nil) {
+			here(e.Stage, e.Name)
 		}
 	}
 	var whereOrder []string
@@ -545,7 +574,7 @@ func (r *Reads) waitingOn(name string, cs []cand) string {
 	found := false
 	var bestKind string
 	var best []string
-	for _, e := range r.idx().all() {
+	for _, e := range r.idx().all(func(rule string) bool { return r.src(rule) == name }) {
 		if e.Stage != sh.Stage || r.src(e.Name) != name {
 			continue
 		}
@@ -582,7 +611,7 @@ func (r *Reads) waitingOn(name string, cs []cand) string {
 				return r.src(r.idx().ev(c.t).Name) + "*", true
 			}
 		}
-		for _, e := range r.idx().all() {
+		for _, e := range r.idx().all(sh.P.Touching(rt.Pred(a))) {
 			if _, ok := has(e.Produce, a); ok && e.Stage == sh.Stage {
 				return r.src(e.Name), true
 			}

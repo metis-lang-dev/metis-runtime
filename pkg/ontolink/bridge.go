@@ -37,9 +37,22 @@ type Tables struct {
 var bindRe = regexp.MustCompile(`(\w+)=(\w+)`)
 var atomRe = regexp.MustCompile(`\b([a-z_]+)\(`)
 
+// ofOntology: the only rules the tables are read from.
+func ofOntology(rule string) bool {
+	switch rule {
+	case "admit", "admit_lasting", "bar", "bind", "only_hint":
+		return true
+	}
+	return false
+}
+
 // ReadTables reads the director's image. ontology: the folder of the ontology's source, for the class tree only.
 func ReadTables(director *portlink.Member, ontology string) (*Tables, error) {
-	return TablesOf(director.P.Names(), ontology)
+	var names []string
+	for e := range director.P.Every(ofOntology) {
+		names = append(names, e.Name)
+	}
+	return TablesOf(names, ontology)
 }
 
 // TablesOf: the same, from the names of the director's ground rules (metishome's GateOf gives the running one's).
@@ -48,9 +61,7 @@ func TablesOf(rules []string, ontology string) (*Tables, error) {
 		Binds: map[string]bool{}, Hints: map[string]bool{}, Classes: map[string]bool{}, Preds: map[string]bool{}, Above: map[string]string{}}
 	for _, name := range rules {
 		rule, _, _ := strings.Cut(name, "[")
-		switch rule { // the only rules read here: the names of all the others (tens of thousands) are not taken apart
-		case "admit", "admit_lasting", "bar", "bind", "only_hint":
-		default:
+		if !ofOntology(rule) { // the names of all the others (tens of thousands) are not taken apart
 			continue
 		}
 		b := map[string]string{}

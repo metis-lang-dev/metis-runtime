@@ -76,6 +76,7 @@ type Agent struct {
 	reads    []map[string]any
 	worlds   [][]string
 	cursor   [3]int
+	peopled  *people // the members of its open types, as its host tells them (nil: none)
 }
 
 // cardHandleNames is py's intent_domain.handle_names.
@@ -205,6 +206,9 @@ func NewAgent(d Domain, seed uint64, caseName string) (*Agent, error) {
 		}
 	}
 	start, err := initOrder(p.InitText)
+	if err == nil {
+		err = a.people(plugin, &start)
+	}
 	if err != nil {
 		p.Close()
 		return nil, err
@@ -213,6 +217,7 @@ func NewAgent(d Domain, seed uint64, caseName string) (*Agent, error) {
 		p.Close()
 		return nil, err
 	}
+	a.Sh.Peopled = a.peopled
 	if a.Host != nil {
 		sh := a.Sh
 		a.Host.LastConsume = func() []string {
@@ -256,11 +261,14 @@ func NewAgent(d Domain, seed uint64, caseName string) (*Agent, error) {
 		}
 	}
 	a.Mapper = NewMapper(d.Spec.Card)
+	if a.Host != nil {
+		if f, ok := a.Host.Inner.(Finder); ok {
+			a.Mapper.Find = f.Find
+		}
+	}
 	a.handles = cardHandleNames(d.Spec.Card)
 	docs := map[string]string{}
-	n, _ := p.NEvents()
-	for i := 0; i < n; i++ {
-		e := p.Doc(i)
+	for _, e := range p.Docs() {
 		if _, ok := docs[e.Rule]; !ok {
 			docs[e.Rule] = e.Line
 		}
@@ -304,6 +312,69 @@ func NewAgent(d Domain, seed uint64, caseName string) (*Agent, error) {
 		return nil, fmt.Errorf("domain %s: the host's sync: %w", d.Name, err)
 	}
 	return a, nil
+}
+
+// people declares the members the host's world holds, and takes up what they start with.
+func (a *Agent) people(plugin any, start *Counts) error {
+	if a.Host != nil {
+		plugin = a.Host.Inner
+	}
+	w, ok := plugin.(Peopled)
+	if !ok || !a.P.Matched() {
+		return nil
+	}
+	a.peopled = &people{p: a.P, of: w, here: map[[2]string]bool{}, coming: func() int {
+		if a.Host == nil {
+			return 0
+		}
+		return len(a.Host.Queue)
+	}}
+	brought, err := a.peopled.arrive(*start)
+	if err != nil {
+		return fmt.Errorf("domain %s: %w", a.Name, err)
+	}
+	for _, c := range brought {
+		start.set(c.Atom, c.N)
+	}
+	return nil
+}
+
+// people are the members the host's world has told of.
+type people struct {
+	p    *rt.Program
+	of   Peopled
+	here map[[2]string]bool
+
+	coming func() int // the requests queued for the beat
+}
+
+// arrive declares whoever is new, and returns the atoms they brought (the program's #init over their type): what the
+// runtime holds now and have does not, in the runtime's order.
+func (x *people) arrive(have Counts) ([]rt.Count, error) {
+	fresh := false
+	for _, m := range x.of.Members(x.coming()) {
+		if x.here[m] {
+			continue
+		}
+		if err := x.p.Member(m[0], m[1]); err != nil {
+			return nil, err
+		}
+		x.here[m], fresh = true, true
+	}
+	if !fresh {
+		return nil, nil
+	}
+	held, err := x.p.Counts()
+	if err != nil {
+		return nil, err
+	}
+	var out []rt.Count
+	for _, c := range held {
+		if _, ok := have.N[c.Atom]; !ok && c.N > 0 {
+			out = append(out, c)
+		}
+	}
+	return out, nil
 }
 
 // syncPlugin is the host with its TIME face replaced by its sync (py sync_world: plugin.tick = inner.sync).

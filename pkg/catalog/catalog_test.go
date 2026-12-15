@@ -96,7 +96,7 @@ func TestThePackageShape(t *testing.T) {
 	}
 	write("intent/toy.gbnf", "root ::= \"x\"")
 	for _, c := range []struct{ yaml, err string }{
-		{"name: toy\nprogram: toy.llp\n", "unknown key name (the package's keys: program, extensions, serves, host, intent, clock, reload, records, display, line, voice, agent, actor, pair, partner_of, notch, shared, status, world, resources, gating, beliefs, levels, evaluate, safety, belief, commands)"},
+		{"name: toy\nprogram: toy.llp\n", "unknown key name (the package's keys: program, extensions, serves, host, intent, clock, reload, records, display, line, voice, agent, actor, pair, partner_of, notch, shared, status, world, resources, gating, beliefs, levels, evaluate, safety, belief, commands, carried)"},
 		{"intent: {spec: intent.yaml, grammar: g.gbnf, prompt: p.txt}\n", "unknown intent keys grammar, prompt (intent is {spec}; the generated files sit at fixed names in intent/)"},
 		{"intent: intent.yaml\n", "intent is {spec: intent.yaml}"},
 		{"pair: kitchen\n", "pair is a list"},

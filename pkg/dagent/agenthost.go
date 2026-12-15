@@ -62,6 +62,21 @@ type HandleWords interface {
 	HandleWords() (order, words map[string][]string)
 }
 
+// Peopled is a host whose world holds the members of the program's open types (metis-lang spec 21 §3): each a type
+// and a name, the home's rooms and devices as its map has them, a timer for each one set and one for each that may be asked for. The
+// agent asks before the program's first beat and before each one after, and declares whoever is new; a program of
+// events, whose types are closed, is asked for none. coming is how many requests wait for the beat: a host whose
+// requests each take a new member has that many free, for a request that finds none is not kept for the next beat.
+type Peopled interface {
+	Members(coming int) [][2]string
+}
+
+// Finder is a host that knows a member by what a person calls it, where the card cannot list them (an open type: the
+// timer "12"): asked when no handle of the card matches; false, the host knows none.
+type Finder interface {
+	Find(kind, said string) (handle string, ok bool)
+}
+
 // Taker is an Inner that takes a queued command before its tick: a subject's host (metishome's subject.go) names
 // the command's subject to its world first, so that the frame's lines and the command reach the rules in the same
 // beat. A command it does not take now (another matter is open) waits in the queue for a later tick.

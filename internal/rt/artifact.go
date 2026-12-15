@@ -39,6 +39,8 @@ type Meta struct {
 	Queries    []string        `json:"queries"`
 	Script     json.RawMessage `json:"script"`
 	IR         *string         `json:"ir"`
+	// RuleDocs are a rule program's, in the wire's order (metis-lang spec/21): they stand in the events' place.
+	RuleDocs []EventDoc `json:"rules"`
 	// InitText is init as the sidecar writes it: its order is the counts' order at the start, which Init has lost.
 	InitText json.RawMessage `json:"-"`
 }
@@ -52,7 +54,11 @@ type Sidecar struct {
 // EventDoc is what the sidecar says of an event and the wire does not: its rule, kind, stage name, the rule's
 // %% doc and its target. Events of one rule in one stage share one.
 type EventDoc struct {
-	Rule, Kind, Stage, Line, Target string
+	Rule   string `json:"name"`
+	Kind   string `json:"kind"`
+	Stage  string `json:"stage"`
+	Line   string `json:"line"`
+	Target string `json:"target"`
 }
 
 // Program is a loaded artifact: the live handle on its ground.wire and the sidecar beside it. The runtime holds the
@@ -65,6 +71,7 @@ type Program struct {
 	Tools []Tool // its tools.json: the REPL API's declarations
 	doc   []uint32
 	docs  []EventDoc
+	of    map[string]int // a rule program's: rule → its place in docs
 }
 
 // interner keeps one copy of each name a sidecar repeats (a rule's doc, kind and stage for each of its events).
@@ -201,6 +208,7 @@ func readIndex(dir string) (sidecarIndex, error) {
 		return nil
 	})
 	x.Meta = m
+	x.docs = append(x.docs, m.RuleDocs...)
 	x.doc = append(make([]uint32, 0, len(x.doc)), x.doc...)
 	x.docs = append(make([]EventDoc, 0, len(x.docs)), x.docs...)
 	return x, err
@@ -232,7 +240,7 @@ func Load(dir string) (*Program, error) {
 		return nil, err
 	}
 	r := New()
-	if err := r.LoadWire(filepath.Join(real, "ground.wire"), x.canon, x.Stages); err != nil {
+	if err := r.LoadWire(wireFile(real), x.canon, x.Stages); err != nil {
 		r.Close()
 		return nil, err
 	}
@@ -240,10 +248,34 @@ func Load(dir string) (*Program, error) {
 		r.Close()
 		return nil, err
 	}
-	return &Program{Runtime: r, Meta: x.Meta, Dir: real, Tools: tools, doc: x.doc, docs: x.docs}, nil
+	return &Program{Runtime: r, Meta: x.Meta, Dir: real, Tools: tools, doc: x.doc, docs: x.docs, of: x.byRule()}, nil
+}
+
+// wireFile is the artifact's program: its rules when it is carried so, else its ground events.
+func wireFile(dir string) string {
+	rules := filepath.Join(dir, "rules.wire")
+	if _, err := os.Stat(rules); err == nil {
+		return rules
+	}
+	return filepath.Join(dir, "ground.wire")
+}
+
+func (x *sidecarIndex) byRule() map[string]int {
+	of := make(map[string]int, len(x.RuleDocs))
+	for i, d := range x.RuleDocs {
+		of[d.Rule] = i
+	}
+	return of
 }
 
 func matches(r *Runtime, real string, x sidecarIndex) error {
+	if r.Matched() {
+		rules, err := r.Rules()
+		if err == nil && len(rules) != len(x.RuleDocs) {
+			err = fmt.Errorf("%s: the wire has %d rules, the sidecar %d", real, len(rules), len(x.RuleDocs))
+		}
+		return err
+	}
 	n, err := r.NEvents()
 	if err == nil && n != len(x.doc) {
 		err = fmt.Errorf("%s: the wire has %d events, the sidecar %d", real, n, len(x.doc))
@@ -262,23 +294,32 @@ func (p *Program) Reload(dir string) error {
 	if err != nil {
 		return err
 	}
-	if err := p.ReloadWire(filepath.Join(real, "ground.wire"), x.canon, x.Stages); err != nil {
+	if err := p.ReloadWire(wireFile(real), x.canon, x.Stages); err != nil {
 		return err
 	}
 	if err := matches(p.Runtime, real, x); err != nil {
 		return err // the runtime took it: a wire and sidecar of two builds is the emitter's bug, reported
 	}
-	p.Meta, p.Dir, p.Tools, p.doc, p.docs = x.Meta, real, tools, x.doc, x.docs
+	p.Meta, p.Dir, p.Tools, p.doc, p.docs, p.of = x.Meta, real, tools, x.doc, x.docs, x.byRule()
 	return nil
 }
 
 // Doc is event i's doc (the zero EventDoc past the end).
 func (p *Program) Doc(i int) EventDoc {
+	if len(p.of) > 0 {
+		if k, ok := p.of[RuleOf(p.Name(i))]; ok && i >= 0 {
+			return p.docs[k]
+		}
+		return EventDoc{}
+	}
 	if i < 0 || i >= len(p.doc) {
 		return EventDoc{}
 	}
 	return p.docs[p.doc[i]]
 }
+
+// Docs are the distinct docs: one a rule of a stage.
+func (p *Program) Docs() []EventDoc { return p.docs }
 
 // Info is event i's sidecar entry: its doc, and its name and canon index from the runtime.
 func (p *Program) Info(i int) (SidecarEvent, error) {
@@ -297,7 +338,7 @@ func (p *Program) Name(i int) string {
 	return n
 }
 
-// Names are the events' names by wire index.
+// Names are the events' names by wire index (a rule program's: of the events met so far).
 func (p *Program) Names() []string {
 	n, _ := p.NEvents()
 	out := make([]string, n)
@@ -309,7 +350,8 @@ func (p *Program) Names() []string {
 
 // Lines are the events' %% lines by wire index.
 func (p *Program) Lines() []string {
-	out := make([]string, len(p.doc))
+	n, _ := p.NEvents()
+	out := make([]string, n)
 	for i := range out {
 		out[i] = p.Doc(i).Line
 	}

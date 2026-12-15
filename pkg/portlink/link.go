@@ -171,11 +171,8 @@ var bindRe = regexp.MustCompile(`(\w+)=(\w+)`)
 func (l *Link) allowed(role, act, class string) bool {
 	if l.admits == nil {
 		l.admits = map[[3]string]bool{}
-		for _, e := range l.Director.P.Defs() {
+		for e := range l.Director.P.Every(func(rule string) bool { return strings.HasPrefix(rule, "admit") }) {
 			rule := strings.SplitN(e.Name, "[", 2)[0]
-			if !strings.HasPrefix(rule, "admit") {
-				continue
-			}
 			b := map[string]string{}
 			for _, m := range bindRe.FindAllStringSubmatch(e.Name, -1) {
 				b[m[1]] = m[2]

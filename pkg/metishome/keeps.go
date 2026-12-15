@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/metis-lang-dev/metis-runtime/internal/rt"
 	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
 	"gopkg.in/yaml.v3"
 )
@@ -66,7 +67,16 @@ func (s *Service) readKeeps(director string) error {
 		n, _, _ := strings.Cut(c.Atom, "(")
 		preds[n] = true
 	}
-	for _, d := range a.Sh.P.Defs() { // what its rules take and make
+	rules, err := a.Sh.P.Rules()
+	if err != nil {
+		return err
+	}
+	for _, r := range rules { // what its rules take and make, as written
+		for _, atom := range append(slices.Clone(r.Consume), r.Produce...) {
+			preds[rt.Pred(atom)] = true
+		}
+	}
+	for _, d := range a.Sh.P.Defs() { // ... or as grounded
 		for _, c := range append(slices.Clone(d.Consume), d.Produce...) {
 			n, _, _ := strings.Cut(c.Atom, "(")
 			preds[n] = true

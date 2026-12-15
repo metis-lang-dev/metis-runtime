@@ -65,10 +65,26 @@ func (s *Service) directorRules() ([]string, error) {
 	if a == nil {
 		return nil, fmt.Errorf("the director %s has no ground rules", s.tick.Dir.Name)
 	}
-	if n, _ := a.Sh.P.NEvents(); n == 0 {
+	var names []string
+	if !a.Sh.P.Matched() {
+		names = a.Sh.P.Names()
+	} else { // worked out from its rules: nothing of it is kept
+		rules, err := a.Sh.P.Rules()
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range rules {
+			ns, err := a.Sh.P.Instances(r.Name, nil, 0)
+			if err != nil {
+				return nil, err
+			}
+			names = append(names, ns...)
+		}
+	}
+	if len(names) == 0 {
 		return nil, fmt.Errorf("the director %s has no ground rules", s.tick.Dir.Name)
 	}
-	return a.Sh.P.Names(), nil
+	return names, nil
 }
 
 // Hold runs f with the home held, as a request of its own is: no beat and no other request runs meanwhile. A

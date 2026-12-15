@@ -101,7 +101,8 @@ func (m Manifest) Extensions() []string {
 var Keys = []string{"program", "extensions", "serves", "host", "intent", "clock", "reload", "records",
 	"display", "line", "voice", "agent", "actor", "pair", "partner_of", "notch",
 	"shared", "status", "world", "resources", "gating", "beliefs", "levels", "evaluate",
-	"safety", "belief", "commands"}
+	"safety", "belief", "commands",
+	"carried"} // metis-lang spec/21 §5, the linker's: the program as its events or as its rules
 
 // CheckManifest reads one domain.yaml by the loader's rules (py
 // check_manifest): a mapping of the known keys only, intent {spec} only,

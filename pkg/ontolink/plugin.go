@@ -98,7 +98,7 @@ func Load(t *Tables, k Package, speaks string) (*Plugin, error) {
 		return nil, fmt.Errorf("%s: its rules do not open: %w", k.Name, err)
 	}
 	takes := map[string]bool{}
-	for _, e := range m.P.Defs() {
+	for e := range m.P.Every(m.P.Touching("cmd")) {
 		for _, c := range e.Consume {
 			takes[c.Atom] = true
 		}
