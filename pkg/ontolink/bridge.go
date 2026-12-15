@@ -182,7 +182,10 @@ type Offer struct {
 	// X : ha_device.`, a lamp's lighting and a dehumidifier's drying): each type's deed and class. Deed and Class are
 	// then empty: the called device's type says which (Bridge.Devices; Link.Device), never a guess.
 	Kinds map[string]DeedOn `yaml:"-"`
-	Where map[string]string `yaml:"where"` // what of the frame tells it from the domain's other verbs for this deed
+	// Reaches: the parts of a contact its deed reaches someone at (reaches(verb, address): mail, whatsapp); none
+	// said, any
+	Reaches []string          `yaml:"-"`
+	Where   map[string]string `yaml:"where"` // what of the frame tells it from the domain's other verbs for this deed
 	// Default: the verb her own proposal means when several verbs are one deed and it says nothing more (so it has no
 	// where; at most one for a deed on a class). Hers false: a verb her own proposals never use (nothing can show what
 	// an infrared key did).
@@ -297,6 +300,9 @@ type Bridge struct {
 	ReadsAs  map[string]Reading  `yaml:"-"`
 	Signs    map[string]string   `yaml:"-"`
 	Provides map[string][]string `yaml:"-"`
+	// KnownAs: each of the plugin's own labels for a kind of its devices (a tuya category, a Home Assistant domain) →
+	// the type it names (known_as): her host declares a device its discovery labels so by it (Device), never a guess
+	KnownAs map[string]string `yaml:"-"`
 }
 
 func sorted[V any](m map[string]V) []string {

@@ -1,0 +1,16 @@
+% a device plugin whose discovery names each device's kind in its own words: a lamp is a "light", a dehumidifier a
+% "dryer". Its port says which kind each label names (nina-narratives ontology/port/port.llp known_as), so her host
+% declares each device it learns by its kind (Link.Device), never by a guess.
+catalog known_port 1.
+include "ontology/port/terms.llp".
+type kd_device < individual open.
+type kd_lamp < kd_device open.
+type kd_dehumidifier < kd_device open.
+is_a(X, lighting) :- X : kd_lamp.
+is_a(X, dehumidifying) :- X : kd_dehumidifier.
+type kd_label < label {light dryer}.
+known_as(X, light) :- X : kd_lamp.
+known_as(X, dryer) :- X : kd_dehumidifier.
+type kd_verb < offered {on off}.
+does(on, begin, X) :- X : kd_device.
+does(off, end, X) :- X : kd_device.

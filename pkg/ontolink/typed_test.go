@@ -204,3 +204,62 @@ func TestAnAdapterSaidAsAPort(t *testing.T) {
 		t.Errorf("air: %v %v %v", a.ReadsAs, a.Signs, a.Provides)
 	}
 }
+
+// known_as (nina-narratives ontology/port/port.llp): the plugin's own label for each kind of its devices, as its
+// discovery says it of a device. Read, each label names its kind, and a device declared by it gets that kind's deed:
+// a "light" is a lamp, ON on it begin lighting; a "dryer" a dehumidifier, ON on it begin dehumidifying. CONTROLS: a
+// label the port does not have names nothing; a port without the rows (devices_kinds) has none; rows in which one
+// label names two kinds are refused.
+func TestADevicesKindIsKnownByItsPortsLabel(t *testing.T) {
+	b := readTypedDomain(t, "known", "known_kinds")
+	if !reflect.DeepEqual(b.KnownAs, map[string]string{"light": "kd_lamp", "dryer": "kd_dehumidifier"}) {
+		t.Fatalf("known as %v", b.KnownAs)
+	}
+	l := &Link{Plugins: map[string]*Plugin{"known": {Bridge: b}}}
+	for name, label := range map[string]string{"desk": "light", "cellar": "dryer"} {
+		if err := l.Device("known", name, b.KnownAs[label]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, class := range map[string]string{"desk": "lighting", "cellar": "dehumidifying"} {
+		if o, ok := b.Offers["on"].For(b.Devices[name], b.Types); !ok || o.Deed != "begin" || o.Class != class {
+			t.Errorf("on the %s: %+v %v, want begin %s", name, o, ok, class)
+		}
+	}
+	if b.KnownAs["fan"] != "" {
+		t.Errorf("CONTROL: a label it does not have names %s", b.KnownAs["fan"])
+	}
+	if a := readTypedDomain(t, "devices", "devices_kinds"); a.KnownAs != nil {
+		t.Errorf("CONTROL: a port without known_as: %v", a.KnownAs)
+	}
+	raw, _ := os.ReadFile("testdata/typed/known_kinds/port.rows")
+	twice := strings.Replace(string(raw), "h *kd_lamp light\n", "h *kd_lamp light\nh *kd_lamp dryer\n", 1)
+	if _, err := ReadPort("known", twice, nil); err == nil || !strings.Contains(err.Error(), "one kind") {
+		t.Errorf("CONTROL: a label naming two kinds: %v", err)
+	}
+}
+
+// reaches (nina-narratives ontology/port/port.llp): the parts of a contact a deed reaches someone at. Two unrelated
+// providers: a mail draft reaches a contact's mail, a chat send their WhatsApp. CONTROLS: a port without the row
+// reaches any part (Reaches empty); a reaches row on a verb that is no deed of the domain's is refused.
+func TestADeedReachesThePartsItsPortSays(t *testing.T) {
+	if r := readTypedDomain(t, "mail", "mail_reaches").Offers["draft"].Reaches; !reflect.DeepEqual(r, []string{"mail"}) {
+		t.Errorf("draft reaches %v, want [mail]", r)
+	}
+	if r := readTypedDomain(t, "chat", "chat_reaches").Offers["chat_send"].Reaches; !reflect.DeepEqual(r, []string{"whatsapp"}) {
+		t.Errorf("chat_send reaches %v, want [whatsapp]", r)
+	}
+	for v, o := range readTypedDomain(t, "devices", "devices_kinds").Offers {
+		if o.Reaches != nil {
+			t.Errorf("CONTROL: %s of a port without reaches reaches %v", v, o.Reaches)
+		}
+	}
+	raw, _ := os.ReadFile("testdata/typed/mail_reaches/port.rows")
+	own := strings.Replace(string(raw), "H reaches\nh draft mail\n", "H reaches\nh draft mail\nh search mail\n", 1)
+	if own == string(raw) {
+		t.Fatal("the mail rows have no reaches row to add to")
+	}
+	if _, err := ReadPort("mail", own, nil); err == nil || !strings.Contains(err.Error(), "no deed") {
+		t.Errorf("CONTROL: reaches on a verb of its own: %v", err)
+	}
+}

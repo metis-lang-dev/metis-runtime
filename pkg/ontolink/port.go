@@ -27,7 +27,8 @@ var portRows = map[string]int{"does": 3, "fits": 1, "passes": 1, "replays": 1, "
 
 // adapterRows: what an adapter (ontology.yaml) said, as rows of a port (steps/upcast-complete.md O3), and how wide
 // each is. A port built before her port.llp had them says nothing under them, and reads as before.
-var adapterRows = map[string]int{"reads": 2, "hosted": 1, "by": 3, "reads_as": 3, "signs": 2, "provides": 2}
+var adapterRows = map[string]int{"reads": 2, "hosted": 1, "by": 3, "reads_as": 3, "signs": 2, "provides": 2,
+	"reaches": 2, "known_as": 2}
 
 // readRows: each predicate's rows. A row over a type's members yet to come (`*t`, metis-lang spec 21 §3) stands for
 // every member of t: is_a's (`*ha_fan airing`: every ha_fan is an airing) say what class of hers each of the plugin's
@@ -42,8 +43,9 @@ func readRows(rows string) (map[string][][]string, error) {
 // portTypes: what the port's type lines say, for the members it has rows over: each type's parent, and the class of
 // hers each device type is (its is_a; spec 21 §4: one, where her ontology asks `one is_a`).
 type portTypes struct {
-	parent map[string]string
-	isA    map[string]string
+	parent  map[string]string
+	isA     map[string]string
+	knownAs map[string]string // a label of the plugin's own → the kind it names (known_as)
 }
 
 // classOf: the class of hers a member of t is: its own is_a, else its parent's.
@@ -67,7 +69,7 @@ func readTyped(rows string) (map[string][][]string, portTypes, error) {
 		return nil, types, fmt.Errorf("no port: its first line is not `W 1` (metisc --rows)")
 	}
 	table, pred := map[string][][]string{}, ""
-	var members [][]string // is_a's rows, read when every line is
+	var members, labels [][]string // is_a's and known_as's rows, read when every line is
 	for i, l := range lines[1:] {
 		f := strings.Fields(l)
 		switch {
@@ -92,6 +94,8 @@ func readTyped(rows string) (map[string][][]string, portTypes, error) {
 			}
 			if pred == "is_a" {
 				members = append(members, f[1:])
+			} else if pred == "known_as" {
+				labels = append(labels, f[1:])
 			} else if !strings.HasPrefix(f[1], "*") {
 				table[pred] = append(table[pred], f[1:])
 			}
@@ -113,6 +117,18 @@ func readTyped(rows string) (map[string][][]string, portTypes, error) {
 			return nil, types, fmt.Errorf("is_a: a %s is both %s and %s: her ontology asks for one", t, was, r[1])
 		}
 		types.isA[t] = r[1]
+	}
+	for _, r := range labels { // the plugin's own name for one of its kinds (*kind label): a label names one kind
+		if len(r) != 2 || !strings.HasPrefix(r[0], "*") {
+			continue
+		}
+		if types.knownAs == nil {
+			types.knownAs = map[string]string{}
+		}
+		if was, twice := types.knownAs[r[1]]; twice && was != r[0][1:] {
+			return nil, types, fmt.Errorf("known_as: %s names both %s and %s: a label names one kind", r[1], was, r[0][1:])
+		}
+		types.knownAs[r[1]] = r[0][1:]
 	}
 	for _, rs := range table {
 		for _, r := range rs {
@@ -349,6 +365,16 @@ func ReadPort(domain, rows string, verbs map[string]bool) (*Bridge, error) {
 		}
 		b.Signs[r[0]], _ = class(r[1])
 	}
+	for _, r := range table["reaches"] {
+		v := verb(r[0])
+		o, ok := b.Offers[v]
+		if !ok {
+			return nil, fmt.Errorf("reaches(%s, %s): it is no deed of the domain's", r[0], r[1])
+		}
+		o.Reaches = append(o.Reaches, r[1])
+		b.Offers[v] = o
+	}
+	b.KnownAs = types.knownAs
 	for _, r := range table["provides"] {
 		if b.Provides == nil {
 			b.Provides = map[string][]string{}
