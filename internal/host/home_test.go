@@ -112,6 +112,34 @@ func TestHomeVacantAfterTheTimerAndEnteredEdge(t *testing.T) {
 	}
 }
 
+// The home's own edges are one predicate, home_edge(E) (nina-household-plugin home_world, the lifting audit): the
+// household leaving and the sun rising reach scenes as home_edge(left_home) and home_edge(dawn), each for one beat.
+func TestHomeTheHomesEdgesReachScenesAsHomeEdge(t *testing.T) {
+	w, s := simWorld(t)
+	set := func(p string) {
+		for _, r := range w.M.Rooms {
+			s.Presence[r] = p
+		}
+	}
+	set("occupied")
+	w.Readings(1)
+	set("empty")
+	w.Readings(2)
+	if !contains(w.Queues["scenes"], "+home_edge(left_home)") {
+		t.Fatal("the home empties:", w.Queues["scenes"])
+	}
+	s.SunUp = false
+	w.Readings(3)
+	s.SunUp = true
+	w.Readings(4)
+	if !contains(w.Queues["scenes"], "+home_edge(dawn)") {
+		t.Fatal("the sun rises:", w.Queues["scenes"])
+	}
+	if contains(w.Queues["lights"], "+home_edge(dawn)") {
+		t.Fatal("an edge of scenes' reached lights:", w.Queues["lights"])
+	}
+}
+
 func TestHomeOutsideColdHysteresisAndNothingWhenStopped(t *testing.T) {
 	w, s := simWorld(t)
 	u := s.Units["u2"]

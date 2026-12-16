@@ -11,8 +11,8 @@ package host
 //     exactly one member per role; a device the program just switched is not
 //     read back for HomeGrace beats (it is given time to obey), after that a
 //     difference is corrected: the surprise the loop learns from;
-//  3. the package's one-beat events (entered(r), left_home, chilled(u),
-//     got_warm(r), dawn …) and its scene wishes (sweep_*).
+//  3. the package's one-beat events (entered(r), home_edge(left_home), chilled(u),
+//     got_warm(r), home_edge(dawn) …) and its scene wishes (sweep_*).
 //
 // A fired rule (OnEvent) is the command: its name says what to do.
 //
@@ -62,7 +62,7 @@ var homeOutcomes = map[string][]string{
 
 var homeEvents = map[string][]string{
 	"lights": {"entered"}, "air": {"chilled"},
-	"scenes": {"left_home", "came_home", "dawn"}, "comfort": {"got_cold", "got_warm", "got_humid"},
+	"scenes": {"home_edge"}, "comfort": {"got_cold", "got_warm", "got_humid"},
 }
 
 type sweep struct{ pred, section string }
@@ -1117,15 +1117,15 @@ func (w *HomeWorld) Readings(beat int) map[string]bool {
 	}
 	r["someone_home"], r["nobody_home"], r["home_unsensed"] = home == triTrue, home == triFalse, home == triNone
 	if w.prevTri["home"] == triTrue && home == triFalse {
-		ev = append(ev, "left_home")
+		ev = append(ev, "home_edge(left_home)")
 	}
 	if w.prevTri["home"] == triFalse && home == triTrue {
-		ev = append(ev, "came_home")
+		ev = append(ev, "home_edge(came_home)")
 	}
 	w.prevTri["home"] = home
 	r["day"], r["night"] = s.SunUp, !s.SunUp
 	if s.SunUp && w.prevTri["sun"] == triFalse {
-		ev = append(ev, "dawn")
+		ev = append(ev, "home_edge(dawn)")
 	}
 	w.prevTri["sun"] = triOf(s.SunUp)
 	outT := w.M.threshold("outside_cold_c", 8, 10)
