@@ -147,12 +147,7 @@ func (g *Gate) Ask(q metishome.Request) (metishome.Verdict, error) {
 		}
 		return metishome.Verdict{OK: true, Token: t}, nil
 	case "doubted":
-		if o.Said != "" { // the rule that held it says why, in its own words: the question the person is asked
-			return metishome.Verdict{Token: t, Until: t.Expires, Text: "Not done yet. Her rules: \"" + o.Said +
-				"\" Ask the person exactly this, in a short question; it goes on their yes, and nothing else carries it out."}, nil
-		}
-		return metishome.Verdict{Token: t, Until: t.Expires, Text: "Not done yet: this is not easily taken back, and something speaks against it (" +
-			strings.Join(o.Because, ", ") + "). Say why, and ask the person whether to do exactly this."}, nil
+		return metishome.Verdict{Token: t, Until: t.Expires, Text: o.Asking()}, nil
 	}
 	return metishome.Verdict{Text: declinedText(o)}, nil
 }
@@ -424,4 +419,15 @@ func HomeGate(rules []string, director, ontology, devices string, domains []stri
 		return nil, fmt.Errorf("ontolink: %s", strings.Join(why, "; "))
 	}
 	return NewGate(l)
+}
+
+// Asking: what the interpreter is told of a doubted request: the question to put to the person. The rule that held
+// it says it in its own words (Said); with none, why it was held (Because).
+func (o Outcome) Asking() string {
+	if o.Said != "" {
+		return "Not done yet. Her rules: \"" + o.Said + "\" Ask the person exactly this, in a short question; it goes on their yes, " +
+			"and nothing else carries it out."
+	}
+	return "Not done yet: this is not easily taken back, and something speaks against it (" + strings.Join(o.Because, ", ") +
+		"). Say why, and ask the person whether to do exactly this."
 }
