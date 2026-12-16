@@ -301,7 +301,7 @@ func parseDo(line string) (byte, string, int, error) {
 	if x == "" || (x[0] != '+' && x[0] != '-') {
 		return 0, "", 0, fmt.Errorf("tick do-line %s: want +atom [n] or -atom [n]", pyRepr(line))
 	}
-	parts := strings.Fields(x[1:])
+	parts := doFields(x[1:])
 	if len(parts) == 0 || len(parts) > 2 {
 		return 0, "", 0, fmt.Errorf("tick do-line %s: want +atom [n]", pyRepr(line))
 	}
@@ -317,6 +317,38 @@ func parseDo(line string) (byte, string, int, error) {
 		n = v
 	}
 	return x[0], parts[0], n, nil
+}
+
+// doFields splits a do-line's body into its atom and its count: an atom with arguments runs to the parenthesis
+// that closes its first, written with or without spaces between its arguments ('p(a, b)' is p(a,b), the counts'
+// own spelling), and whitespace in a quoted argument is kept. One without arguments ends at the first space.
+func doFields(x string) []string {
+	x = strings.TrimSpace(x)
+	open := strings.IndexByte(x, '(')
+	if open < 0 || strings.ContainsAny(x[:open], " \t") {
+		return strings.Fields(x)
+	}
+	var b strings.Builder
+	depth, quoted := 0, false
+	for i := 0; i < len(x); i++ {
+		c := x[i]
+		switch {
+		case c == '"':
+			quoted = !quoted
+		case quoted:
+		case c == ' ' || c == '\t':
+			continue
+		case c == '(':
+			depth++
+		case c == ')':
+			depth--
+		}
+		b.WriteByte(c)
+		if depth == 0 && c == ')' && !quoted {
+			return append([]string{b.String()}, strings.Fields(x[i+1:])...)
+		}
+	}
+	return strings.Fields(x) // unbalanced: as it was, and the caller refuses what it cannot read
 }
 
 // LatchDone is py _latch_done: the stage is remembered (a tick revives it).
