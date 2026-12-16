@@ -90,6 +90,24 @@ func (s *Service) directorPruned() ([]string, error) {
 	return sc.Pruned, nil
 }
 
+// DirectorImage is what GateOf is given of the composition's director: its ground rules' names, and its image's
+// folder (its sidecar: the predicates it declares, the classes it pruned).
+type DirectorImage struct {
+	Rules []string
+	Dir   string
+}
+
+// directorDir: the director's image folder ("" none).
+func (s *Service) directorDir() string {
+	if s.tick == nil || s.tick.Dir == nil {
+		return ""
+	}
+	if a := s.tick.D.Agents[s.tick.Dir.Name]; a != nil {
+		return a.D.Bundle
+	}
+	return ""
+}
+
 func (s *Service) directorRules() ([]string, error) {
 	if s.tick == nil || s.tick.Dir == nil {
 		return nil, fmt.Errorf("the home has no director (it is not a composition)")

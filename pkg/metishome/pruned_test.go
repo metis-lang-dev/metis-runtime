@@ -43,7 +43,7 @@ func TestTheGateTakesTheDirectorsPrunedClasses(t *testing.T) {
 			}
 		}
 		g := &prunedGate{fakeGate: fakeGate{ask: pass}}
-		o := Options{Composed: true, Packages: herPackages, GateOf: func([]string) (DirectorGate, error) { return g, nil }}
+		o := Options{Composed: true, Packages: herPackages, GateOf: func(DirectorImage) (DirectorGate, error) { return g, nil }}
 		s, _ := openedWith(t, o, "air", nil)
 		beforeBuild = nil
 		_ = s

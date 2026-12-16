@@ -90,10 +90,11 @@ type Options struct {
 	// call is as it was. With RouteIntents only a DirectorGate (the composition's own director): with another, two
 	// directors would each take the request.
 	Gate Gate
-	// GateOf makes the gate from the composition's own director once it runs, before any call: rules is the name of
-	// each of its ground rules ("admit[D=begin,K=music,R=owner]"), read from the running program and not from a copy.
+	// GateOf makes the gate from the composition's own director once it runs, before any call: Rules is the name of
+	// each of its ground rules ("admit[D=begin,K=music,R=owner]"), read from the running program and not from a copy;
+	// Dir its image's folder (its sidecar: the predicates it declares).
 	// Its error is Open's: a home asked to have its gate never runs without it. Not with Gate.
-	GateOf  func(rules []string) (DirectorGate, error)
+	GateOf  func(d DirectorImage) (DirectorGate, error)
 	Choices *ChoiceHooks // optional asynchronous choice binding for the composition
 	// QuestionSeed (nil: none) gives the seed of each question to the composition's director, called as it is asked
 	// (under the service's lock: it must not call the Service): 0 asks it unseeded, as without it. Its host writes the
@@ -203,7 +204,7 @@ func Open(o Options) (*Service, error) {
 		if err != nil {
 			return nil, fmt.Errorf("the gate: %w", err)
 		}
-		g, err := o.GateOf(rules)
+		g, err := o.GateOf(DirectorImage{Rules: rules, Dir: s.directorDir()})
 		if err != nil {
 			return nil, fmt.Errorf("the gate: %w", err)
 		}

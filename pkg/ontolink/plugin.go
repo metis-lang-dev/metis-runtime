@@ -206,8 +206,8 @@ var _ metishome.DirectorGate = (*PluginGate)(nil)
 
 // PluginsOnly makes it for a running director's rules. home is every name the home has (its packages, tools and
 // skills): no plugin may take one. The caller adds the plugins (Load, Link.Add); one that is refused is left out.
-func PluginsOnly(rules []string, ontology string, home []string) (*PluginGate, error) {
-	t, err := TablesOf(rules, ontology)
+func PluginsOnly(rules []string, director, ontology string, home []string) (*PluginGate, error) {
+	t, err := TablesOf(rules, director, ontology)
 	if err != nil {
 		return nil, err
 	}

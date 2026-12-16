@@ -13,12 +13,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
+	"slices"
 	"sort"
-	"strings"
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
 	"github.com/metis-lang-dev/metis-runtime/pkg/portlink"
 )
 
@@ -32,16 +32,13 @@ type Tables struct {
 	Binds    map[string]bool    // a match that may be reasoned about as the class
 	Hints    map[string]bool    // a match that only helps to hear a word
 	Classes  map[string]bool
-	Preds    map[string]bool   // every atom name the image's rules know
-	Above    map[string]string // class → the class one step above it (from the ontology's source: for finding who offers, never for permission)
+	Preds    map[string]bool   // every atom name of hers the director's image declares (its sidecar's preds, not its routing)
+	Above    map[string]string // class → the class one step above it (her port's sub_class rows: for finding who offers, never for permission)
 	// Pruned: her classes the image dropped because no plugin's port reaches them (metis-lang spec 21 §11, the
 	// director's sidecar "pruned"). Not one of Classes; a walk over Above never starts from one or passes through one:
 	// nothing here does it, and it is never judged as the class above it
 	Pruned map[string]bool
 }
-
-var bindRe = regexp.MustCompile(`(\w+)=(\w+)`)
-var atomRe = regexp.MustCompile(`\b([a-z_]+)\(`)
 
 // ofOntology: the only rules the tables are read from.
 func ofOntology(rule string) bool {
@@ -52,13 +49,13 @@ func ofOntology(rule string) bool {
 	return false
 }
 
-// ReadTables reads the director's image. ontology: the folder of the ontology's source, for the class tree only.
+// ReadTables reads the director's image. ontology: her ontology's folder, for her own port's rows (port/her.rows).
 func ReadTables(director *portlink.Member, ontology string) (*Tables, error) {
 	var names []string
 	for e := range director.P.Every(ofOntology) {
 		names = append(names, e.Name)
 	}
-	t, err := TablesOf(names, ontology)
+	t, err := TablesOf(names, director.Dir, ontology)
 	if err != nil {
 		return nil, err
 	}
@@ -102,18 +99,16 @@ func (t *Tables) Prune(classes []string) {
 	}
 }
 
-// TablesOf: the same, from the names of the director's ground rules (metishome's GateOf gives the running one's).
-func TablesOf(rules []string, ontology string) (*Tables, error) {
+// TablesOf: the same, from the names of the director's ground rules (metishome's GateOf gives the running one's), the
+// director's image folder (its sidecar: her predicates) and her ontology's folder (her own port: her class tree). Her
+// sources are never read: what runs is the image, and what her host reads of her words is her port's rows.
+func TablesOf(rules []string, director, ontology string) (*Tables, error) {
 	t := &Tables{Applying: map[[2]string]bool{}, Mild: map[[2]string]bool{}, Lasting: map[[2]string]bool{}, Allowed: map[[3]string]bool{},
 		Binds: map[string]bool{}, Hints: map[string]bool{}, Classes: map[string]bool{}, Preds: map[string]bool{}, Above: map[string]string{}}
 	for _, name := range rules {
-		rule, _, _ := strings.Cut(name, "[")
-		if !ofOntology(rule) { // the names of all the others (tens of thousands) are not taken apart
+		rule, b, ok := dagent.ParseFired(name)
+		if !ok || !ofOntology(rule) {
 			continue
-		}
-		b := map[string]string{}
-		for _, m := range bindRe.FindAllStringSubmatch(name, -1) {
-			b[m[1]] = m[2]
 		}
 		dk := [2]string{b["D"], b["K"]}
 		switch rule {
@@ -134,25 +129,62 @@ func TablesOf(rules []string, ontology string) (*Tables, error) {
 	if len(t.Classes) == 0 || len(t.Applying) == 0 {
 		return nil, fmt.Errorf("the director's image has no ontology in it (no admit and no bind events)")
 	}
-	raw, err := os.ReadFile(filepath.Join(ontology, "classes", "facts.llp"))
+	raw, err := os.ReadFile(filepath.Join(ontology, "port", "her.rows"))
+	if err != nil {
+		return nil, fmt.Errorf("her own port (nina-narratives ontology/port/her.rows, ontology/ports.py --write): %w", err)
+	}
+	her, err := ReadRows(string(raw))
+	if err != nil {
+		return nil, fmt.Errorf("her own port: %w", err)
+	}
+	for _, r := range her.Row("sub_class") {
+		if len(r) == 2 {
+			t.Above[r[0]] = r[1]
+		}
+	}
+	if len(t.Above) == 0 {
+		return nil, fmt.Errorf("her own port states no sub_class: her class tree (ontology/port/her.llp)")
+	}
+	preds, err := PredsOf(director)
 	if err != nil {
 		return nil, err
 	}
-	for _, m := range regexp.MustCompile(`(?:sub_class|is_a)\((\w+), *(\w+)\)`).FindAllStringSubmatch(string(raw), -1) {
-		t.Above[m[1]] = m[2] // sub_class: the united vocabulary's name (nina-narratives, 2026-12-14); is_a: before it
-	}
-	// her units, at the root or one group down (behavior/agency, policy/security: nina-narratives ontology/units.py)
-	fs, _ := filepath.Glob(filepath.Join(ontology, "*", "*.llp"))
-	deeper, _ := filepath.Glob(filepath.Join(ontology, "*", "*", "*.llp"))
-	fs = append(fs, deeper...)
-	for _, f := range fs {
-		if raw, err := os.ReadFile(f); err == nil {
-			for _, m := range regexp.MustCompile(`(?m)^pred (\w+)`).FindAllStringSubmatch(string(raw), -1) {
-				t.Preds[m[1]] = true
-			}
+	for _, p := range preds {
+		if !slices.Contains(routing, p) {
+			t.Preds[p] = true
 		}
 	}
 	return t, nil
+}
+
+// PredsOf: the names of the predicates a member's image declares (its sidecar's script), in no order. Its own routing
+// (the director's: routing) is among them, and is the caller's to set apart.
+func PredsOf(dir string) ([]string, error) {
+	if dir == "" {
+		return nil, fmt.Errorf("no director image: her predicates are the ones it declares")
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "sidecar.json"))
+	if err != nil {
+		return nil, err
+	}
+	var sc struct {
+		Script json.RawMessage `json:"script"`
+	}
+	if err := json.Unmarshal(raw, &sc); err != nil {
+		return nil, fmt.Errorf("%s: sidecar: %w", dir, err)
+	}
+	if len(sc.Script) == 0 {
+		return nil, fmt.Errorf("%s: its sidecar has no script (its predicates)", dir)
+	}
+	ps, err := dagent.Preds(sc.Script)
+	if err != nil {
+		return nil, fmt.Errorf("%s: sidecar's script: %w", dir, err)
+	}
+	var out []string
+	for n := range ps {
+		out = append(out, n)
+	}
+	return out, nil
 }
 
 // within: the class, or one above it.
@@ -407,7 +439,7 @@ func (b *Bridge) check(t *Tables, verbs, slots map[string]bool) []string {
 	for _, r := range sorted(b.Reports) {
 		m := b.Reports[r]
 		for _, a := range append(append([]string{}, m.Edges...), m.Readings...) {
-			if n := atomRe.FindStringSubmatch(a); n == nil || !t.Preds[n[1]] {
+			if x, ok := dagent.ParseTerm(a); !ok || len(x.Args) == 0 || !t.Preds[x.Pred] {
 				why = append(why, fmt.Sprintf("report %s: '%s' is not an atom of her ontology", r, a))
 			}
 		}

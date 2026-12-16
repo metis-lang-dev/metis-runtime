@@ -1,0 +1,60 @@
+package ontolink
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// Her link reads her through the director's image and her own port, never her sources (s-30d5fdc4 X2, the runtime's
+// side): her predicates are the ones the image declares, its routing set apart; her class tree is her port's sub_class.
+func TestTheTablesAreTheImageAndHerPort(t *testing.T) {
+	r := newRig(t)
+	onto := filepath.Join(r.src, "ontology")
+	tb, err := TablesOf(r.ruleNames(), r.dir.Dir, onto)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{"mentioned", "taken_back", "lent", "level_is"} {
+		if !tb.Preds[p] {
+			t.Errorf("%s: a predicate of hers the image declares, not known", p)
+		}
+	}
+	for _, p := range routing {
+		if tb.Preds[p] {
+			t.Errorf("%s: the director's routing taken for hers", p)
+		}
+	}
+	if len(tb.Above) < 50 || tb.Above["cooking"] != "procedure" || !tb.within("cooking", "activity") {
+		t.Errorf("her class tree: %d classes, cooking under %q", len(tb.Above), tb.Above["cooking"])
+	}
+	// CONTROL: her port without its sub_class rows, and no image: refused, never an empty tree or no predicates
+	raw, err := os.ReadFile(filepath.Join(onto, "port", "her.rows"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kept []string
+	on := false
+	for _, l := range strings.Split(string(raw), "\n") {
+		if f := strings.Fields(l); len(f) > 0 && (f[0] == "H" || f[0] == "E" || f[0] == "T") {
+			on = len(f) == 2 && f[0] == "H" && f[1] == "sub_class"
+		}
+		if !on {
+			kept = append(kept, l)
+		}
+	}
+	bare := t.TempDir()
+	os.MkdirAll(filepath.Join(bare, "port"), 0o755)
+	os.WriteFile(filepath.Join(bare, "port", "her.rows"), []byte(strings.Join(kept, "\n")), 0o644)
+	if _, err := TablesOf(r.ruleNames(), r.dir.Dir, bare); err == nil || !strings.Contains(err.Error(), "sub_class") {
+		t.Errorf("her port without her tree: %v", err)
+	}
+	if _, err := TablesOf(r.ruleNames(), "", onto); err == nil {
+		t.Errorf("no director image, and her predicates known")
+	}
+	if ps, err := PredsOf(r.dir.Dir); err != nil || !slices.Contains(ps, "sent") {
+		t.Errorf("the image's own predicates, its routing among them: %v %v", len(ps), err)
+	}
+}

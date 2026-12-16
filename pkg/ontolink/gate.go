@@ -374,8 +374,8 @@ func (g *Gate) Prune(classes []string) {
 	g.L.T.Prune(classes)
 }
 
-func HomeGate(rules []string, ontology, devices string, domains []string) (*Gate, error) {
-	t, err := TablesOf(rules, ontology)
+func HomeGate(rules []string, director, ontology, devices string, domains []string) (*Gate, error) {
+	t, err := TablesOf(rules, director, ontology)
 	if err != nil {
 		return nil, err
 	}

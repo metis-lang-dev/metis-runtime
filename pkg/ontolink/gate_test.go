@@ -259,7 +259,7 @@ func TestABridgeFileIsNoLongerRead(t *testing.T) {
 	if err != nil || len(got) != 0 || len(why) != 1 || !strings.Contains(why[0], "lights: it has a bridge.yaml, which is no longer read") {
 		t.Errorf("%v %v %v", got, why, err)
 	}
-	if _, err := HomeGate(r.ruleNames(), filepath.Join(r.src, "ontology"), devices, nil); err == nil {
+	if _, err := HomeGate(r.ruleNames(), r.dir.Dir, filepath.Join(r.src, "ontology"), devices, nil); err == nil {
 		t.Error("a gate was made beside it")
 	}
 }
@@ -396,7 +396,7 @@ func TestAHomesGateIsMadeFromTheRunningDirectorsRules(t *testing.T) {
 	rules := r.ruleNames()
 	onto, devices := filepath.Join(r.src, "ontology"), filepath.Join(r.src, "devices")
 	all := []string{"devices", "air", "comfort", "scenes", "timers", "agenda", "music", "habits", "glow", "temperament", "escalate"}
-	g, err := HomeGate(rules, onto, devices, all)
+	g, err := HomeGate(rules, r.dir.Dir, onto, devices, all)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -404,9 +404,10 @@ func TestAHomesGateIsMadeFromTheRunningDirectorsRules(t *testing.T) {
 		t.Errorf("its tables: %d mild and %d lasting, the image's %d and %d", len(g.L.T.Mild), len(g.L.T.Lasting), len(r.T.Mild), len(r.T.Lasting))
 	}
 	for what, f := range map[string]func() (*Gate, error){
-		"a domain with no port": func() (*Gate, error) { return HomeGate(rules, onto, devices, append(all, "doors")) },
-		"no ontology's rules":   func() (*Gate, error) { return HomeGate([]string{"route[K=ask_lights]"}, onto, devices, all) },
-		"no ontology's source":  func() (*Gate, error) { return HomeGate(rules, t.TempDir(), devices, all) },
+		"a domain with no port": func() (*Gate, error) { return HomeGate(rules, r.dir.Dir, onto, devices, append(all, "doors")) },
+		"no ontology's rules":   func() (*Gate, error) { return HomeGate([]string{"route[K=ask_lights]"}, r.dir.Dir, onto, devices, all) },
+		"no port of hers":       func() (*Gate, error) { return HomeGate(rules, r.dir.Dir, t.TempDir(), devices, all) },
+		"no director image":     func() (*Gate, error) { return HomeGate(rules, "", onto, devices, all) },
 	} {
 		if g, err := f(); err == nil || g != nil {
 			t.Errorf("%s: %v %v", what, g, err)
@@ -740,10 +741,10 @@ func TestSkillsOfDomainsSheHasNotArePassedOver(t *testing.T) {
 		t.Errorf("%v %v %v", b, why, err)
 	}
 	rules := r.ruleNames()
-	if _, err := HomeGate(rules, filepath.Join(r.src, "ontology"), devices, []string{"timers"}); err != nil {
+	if _, err := HomeGate(rules, r.dir.Dir, filepath.Join(r.src, "ontology"), devices, []string{"timers"}); err != nil {
 		t.Errorf("CONTROL: %v", err)
 	}
-	if _, err := HomeGate(rules, filepath.Join(r.src, "ontology"), devices, []string{"timers", "habits"}); err == nil || !strings.Contains(err.Error(), "habits") {
+	if _, err := HomeGate(rules, r.dir.Dir, filepath.Join(r.src, "ontology"), devices, []string{"timers", "habits"}); err == nil || !strings.Contains(err.Error(), "habits") {
 		t.Errorf("a domain she has, with no bridge: %v", err)
 	}
 }
@@ -853,7 +854,7 @@ func TestBeginsThatFailInAnyOrder(t *testing.T) {
 func TestOnlyPluginsAreAsked(t *testing.T) {
 	r := newRig(t)
 	rules := r.ruleNames()
-	g, err := PluginsOnly(rules, filepath.Join(r.src, "ontology"), []string{"music", "home_music", "kitchen_lights"})
+	g, err := PluginsOnly(rules, r.dir.Dir, filepath.Join(r.src, "ontology"), []string{"music", "home_music", "kitchen_lights"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -918,7 +919,7 @@ func TestOnlyPluginsAreAsked(t *testing.T) {
 
 // What an ontology without its tables gives is an error for the caller to go on without plugins, never a panic.
 func TestPluginsOnlyNeedsItsOntology(t *testing.T) {
-	if g, err := PluginsOnly(nil, t.TempDir(), nil); err == nil || g != nil {
+	if g, err := PluginsOnly(nil, "", t.TempDir(), nil); err == nil || g != nil {
 		t.Errorf("%v %v", g, err)
 	}
 }

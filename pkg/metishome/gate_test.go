@@ -483,7 +483,7 @@ func TestAHomeThatCannotMakeItsGateDoesNotOpen(t *testing.T) {
 		t.Fatalf("CONTROL: the same home with no gate: %v", err)
 	}
 	made := false
-	of := func([]string) (DirectorGate, error) { made = true; return nil, nil }
+	of := func(DirectorImage) (DirectorGate, error) { made = true; return nil, nil }
 	if s, err := open(Options{GateOf: of}); err == nil || s != nil || made || !strings.Contains(err.Error(), "no director") {
 		t.Errorf("with no director: %v, opened %v, made %v", err, s != nil, made)
 	}

@@ -3,7 +3,6 @@ package ontolink
 import (
 	"errors"
 	"fmt"
-	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -49,7 +48,16 @@ type FiredDirector interface {
 	QuestionFired(atoms ...string) ([]string, []Fired, error)
 }
 
-func keeps(atom string) bool { return strings.HasPrefix(atom, "going(") }
+func keeps(atom string) bool { return predOf(atom) == "going" }
+
+// predOf: an atom's predicate, read by the runtime's one parser (dagent.ParseTerm); "" for a text that is no atom.
+func predOf(atom string) string {
+	t, ok := dagent.ParseTerm(atom)
+	if !ok {
+		return ""
+	}
+	return t.Pred
+}
 
 // Keeps: what a question keeps of the ontology's own, where its director declares nothing (metishome keeps.yaml).
 func Keeps(atom string) bool { return keeps(atom) }
@@ -312,8 +320,6 @@ func (l *Link) now() time.Time {
 	return time.Now()
 }
 
-var atom2 = regexp.MustCompile(`^(\w+)\((\w+),(\w+)\)$`)
-
 func has(xs []string, x string) bool {
 	for _, y := range xs {
 		if y == x {
@@ -545,7 +551,7 @@ func (l *Link) ask(role, plugin, verb string, slots Frame) (Ticket, Outcome, err
 	case has(out, "doubt"+dk):
 		var because []string
 		for _, a := range out {
-			if strings.HasPrefix(a, "because(") {
+			if predOf(a) == "because" {
 				because = append(because, a)
 			}
 		}
@@ -871,28 +877,30 @@ func (l *Link) toldAs(f Frame, cause string, carry bool, atoms ...string) ([]str
 	var because []string
 	explained := false
 	for _, a := range out {
-		if strings.HasPrefix(a, "because") {
+		switch p := predOf(a); p {
+		case "because", "because_from": // what the prefix "because" read: both of hers that start so
 			because = append(because, a)
+		case "cause", "carried", "idea", "propose", "suggest":
+			explained = true
 		}
-		explained = explained || strings.HasPrefix(a, "cause(") || strings.HasPrefix(a, "carried(") || strings.HasPrefix(a, "idea(") ||
-			strings.HasPrefix(a, "propose(") || strings.HasPrefix(a, "suggest(")
 	}
 	seen := map[string]bool{}
 	for _, a := range out {
-		m := atom2.FindStringSubmatch(a)
+		x, _ := dagent.ParseTerm(a)
+		two := len(x.Args) == 2
 		switch {
 		case seen[a]: // two equal conclusions in one beat are one
-		case m != nil && m[1] == "propose" && !carry:
+		case two && x.Pred == "propose" && !carry:
 			l.log("link", "host", "not carried out: its host says it: "+a, cause)
-		case m != nil && m[1] == "propose":
-			if err := l.hers(m[2], m[3], f, cause, because); err != nil {
+		case two && x.Pred == "propose":
+			if err := l.hers(x.Args[0], x.Args[1], f, cause, because); err != nil {
 				return out, err
 			}
-		case m != nil && m[1] == "suggest":
-			l.say(Said{Kind: "suggest", Deed: m[2], Class: m[3], Because: because})
-		case strings.HasPrefix(a, "alert("):
+		case two && x.Pred == "suggest":
+			l.say(Said{Kind: "suggest", Deed: x.Args[0], Class: x.Args[1], Because: because})
+		case x.Pred == "alert" && len(x.Args) > 0:
 			l.say(Said{Kind: "alert", Because: []string{a}})
-		case (strings.HasPrefix(a, "why(") || strings.HasPrefix(a, "short(")) && !explained:
+		case (x.Pred == "why" || x.Pred == "short") && len(x.Args) > 0 && !explained:
 			l.Notes = append(l.Notes, Note{Atom: a, Frame: f})
 			l.log("link", "model", a, "nothing she knows explains it")
 		}
