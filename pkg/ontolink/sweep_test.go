@@ -2,6 +2,7 @@ package ontolink
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -92,5 +93,50 @@ func TestWhatADeviceKeepsIsHerTables(t *testing.T) {
 	}
 	if r.T.Kept["timer"] || r.T.Kept["occurrence"] {
 		t.Errorf("CONTROL: a loose class is kept: %v", r.T.Kept)
+	}
+}
+
+// A PERSON'S VERB IS NEVER HERS TO ASK (the Fire, 2026-12-16: her acting task, the comfort card having refused it,
+// set the thermostat through the devices card's SET, a verb its port marks persons). Asked as her own (Her), the
+// port's persons verb is declined at the link before her director is asked, alone and for everything there; a
+// person's own call of it is asked of her rules as ever. CONTROL: ON, a verb of the same card that is hers too, is
+// still asked of her director for her; and the test's verb is one the port marks (else it says nothing).
+func TestAPersonsVerbIsNeverHersToAsk(t *testing.T) {
+	r := newRig(t)
+	b := readTypedDomain(t, "devices", "devices_kinds")
+	b.Plugin = "devices_kinds"
+	r.Plugins["devices_kinds"] = &Plugin{Bridge: b}
+	if err := r.Device("devices_kinds", "lamp1", "ha_lamp"); err != nil {
+		t.Fatal(err)
+	}
+	o := b.Offers["brighter"]
+	r.control("the port marks brighter a person's verb", o.Hers != nil && !*o.Hers)
+	questions := 0
+	r.Log = func(c Crossing) {
+		if c.From == "link" && c.To == "director" {
+			questions++
+		}
+	}
+	tk, out, err := r.Ask(Her, "devices_kinds", "brighter", Frame{"device": "lamp1"})
+	if err != nil || out.Status != "declined" || out.Reason != "persons" || tk.ID != 0 || questions != 0 {
+		t.Fatalf("her brighter: %+v %+v %v, %d questions", tk, out, err, questions)
+	}
+	if txt := declinedText(out); !strings.Contains(txt, "only a person asks for this") {
+		t.Errorf("her brighter is told %q", txt)
+	}
+	if r.T.Preds["asked_all"] {
+		got, err := r.AskAll(Her, "devices_kinds", "brighter", "lighting", map[string]string{"lamp1": "ha_lamp"}, []string{"lighting"}, Frame{})
+		if err != nil || len(got) != 0 || questions != 0 {
+			t.Errorf("her brighter for everything there: %+v %v, %d questions", got, err, questions)
+		}
+	}
+	_, out, err = r.Ask("owner", "devices_kinds", "brighter", Frame{"device": "lamp1"})
+	if err != nil || out.Reason == "persons" || questions != 1 {
+		t.Errorf("the owner's brighter: %+v %v, %d questions", out, err, questions)
+	}
+	tk, out, err = r.Ask(Her, "devices_kinds", "on", Frame{"device": "lamp1"})
+	r.control("her ON is asked of her director", err == nil && out.Reason != "persons" && questions == 2)
+	if tk.ID != 0 {
+		r.Done(tk, Outcome{Status: "done"})
 	}
 }

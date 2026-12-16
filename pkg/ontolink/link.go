@@ -136,6 +136,13 @@ type owed struct {
 	held  bool // told by Consider: her proposals are her host's to say, not carried out
 }
 
+// Her: the role she asks by, her own proposal's and her acting task's (a host's As says which of its callers are
+// hers). A verb its port marks as a person's (persons: Offer.Hers false) is never hers to ask: not as her proposal
+// (verbFor never picks it) and not as a call of her own through a card (the Fire, 2026-12-16: her acting task for
+// "make it warmer", the comfort card having refused it, set the thermostat through the devices card's SET). Her
+// idea of such a deed goes to the card whose verb is hers, or to the person.
+const Her = "nina"
+
 func declined(reason string) Outcome { return Outcome{Status: "declined", Reason: reason} }
 
 // Ticket is an admitted request between Ask and Done: the choice made once.
@@ -434,6 +441,10 @@ func (l *Link) ask(role, plugin, verb string, slots Frame) (Ticket, Outcome, err
 		return Ticket{}, declined("not_allowed"), nil
 	}
 	o, offered := p.Bridge.Offers[verb]
+	if offered && role == Her && o.Hers != nil && !*o.Hers {
+		l.log(role, "link", "declined: "+verb+" is a person's verb (the port's persons), never hers to ask", cause)
+		return Ticket{}, Outcome{Status: "declined", Reason: "persons", Deed: o.Deed, Class: o.Class}, nil
+	}
 	if !offered {
 		own, mine := p.Bridge.Own[verb]
 		switch {
@@ -983,7 +994,7 @@ func (l *Link) hers(deed, class string, f Frame, cause string, because []string)
 		l.say(Said{Kind: "cannot", Deed: deed, Class: class, Why: "no " + missing, Because: because})
 		return nil
 	}
-	t := &ticket{Ticket: Ticket{Role: "nina", Plugin: plugin, Verb: verb, Deed: deed, Class: class}, f: f.with("plugin", plugin)}
+	t := &ticket{Ticket: Ticket{Role: Her, Plugin: plugin, Verb: verb, Deed: deed, Class: class}, f: f.with("plugin", plugin)}
 	l.file(t)
 	l.open(t)
 	l.log("link", plugin, "her own: "+verb, cause)

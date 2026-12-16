@@ -176,6 +176,8 @@ func declinedText(o Outcome) string {
 	switch o.Reason {
 	case "not_allowed":
 		return "Not done: whoever asked may not ask for this."
+	case "persons":
+		return "Not done: only a person asks for this, never I on my own. Say what you found and what could be done; the person decides."
 	case "unmarked":
 		return "Not done: I do not know how easily this is taken back, so I do not do it."
 	case "doubted":

@@ -52,6 +52,10 @@ func (l *Link) AskAll(role, plugin, verb, class string, devices map[string]strin
 	if !offered {
 		return nil, nil
 	}
+	if role == Her && o.Hers != nil && !*o.Hers { // a person's verb, never hers (link.go Her): nothing there is hers to ask
+		l.log(role, "link", "declined: "+verb+" is a person's verb (the port's persons), never hers to ask", cause)
+		return nil, nil
+	}
 	meant := map[string]Offer{} // a device → the deed its kind's call is
 	var deeds, classes []string
 	for dev, typ := range devices {
