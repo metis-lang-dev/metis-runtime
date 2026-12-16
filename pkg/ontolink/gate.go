@@ -147,6 +147,10 @@ func (g *Gate) Ask(q metishome.Request) (metishome.Verdict, error) {
 		}
 		return metishome.Verdict{OK: true, Token: t}, nil
 	case "doubted":
+		if o.Said != "" { // the rule that held it says why, in its own words: the question the person is asked
+			return metishome.Verdict{Token: t, Until: t.Expires, Text: "Not done yet. Her rules: \"" + o.Said +
+				"\" Ask the person exactly this, in a short question; it goes on their yes, and nothing else carries it out."}, nil
+		}
 		return metishome.Verdict{Token: t, Until: t.Expires, Text: "Not done yet: this is not easily taken back, and something speaks against it (" +
 			strings.Join(o.Because, ", ") + "). Say why, and ask the person whether to do exactly this."}, nil
 	}

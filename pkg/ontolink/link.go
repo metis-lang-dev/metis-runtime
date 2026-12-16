@@ -116,9 +116,12 @@ type Outcome struct {
 	Reason  string   // declined: not_allowed, unmarked, cannot, no_plugin, held, doubted, refused, left, deferred, not_twice, for_good, no_way_back; failed: director_failed
 	Because []string // doubted: the director's reasons
 	Force   string   // declined left or deferred: what the turn was said as (not a request)
-	Owed    string   // admitted, for a while: the plugin's verb that takes it back when the time is up
-	Deed    string
-	Class   string
+	// Said: doubted, the director's own sentence of the rule that concluded the doubt (its %% line, bound; "" when the
+	// director says no rules, or the rule has none): what the person is asked, in the rules' words
+	Said  string
+	Owed  string // admitted, for a while: the plugin's verb that takes it back when the time is up
+	Deed  string
+	Class string
 }
 
 // ErrDirectorFailed: the director could not be asked. Every act of that request fails (the user, 2026-12-01).
@@ -351,6 +354,12 @@ func person(role string) bool { return role == "owner" || role == "member" || ro
 
 // question puts one question to the director with the world's readings for its place.
 func (l *Link) question(f Frame, cause string, atoms ...string) ([]string, error) {
+	out, _, err := l.questionFired(f, cause, atoms...)
+	return out, err
+}
+
+// questionFired: question, with the rules it fired when the director says them (a FiredDirector; none otherwise).
+func (l *Link) questionFired(f Frame, cause string, atoms ...string) ([]string, []Fired, error) {
 	l.beat("director")
 	in := append([]string{}, atoms...)
 	if l.World != nil {
@@ -360,18 +369,18 @@ func (l *Link) question(f Frame, cause string, atoms ...string) ([]string, error
 	var out []string
 	var fired []Fired
 	var err error
-	if fd, ok := l.D.(FiredDirector); ok && l.Fired != nil {
+	if fd, ok := l.D.(FiredDirector); ok {
 		out, fired, err = fd.QuestionFired(in...)
 	} else {
 		out, err = l.D.Question(in...)
 	}
 	if errors.Is(err, ErrDirectorBusy) {
 		l.log("director", "link", "busy: not asked", cause)
-		return nil, ErrDirectorBusy
+		return nil, nil, ErrDirectorBusy
 	}
 	if err != nil {
 		l.log("director", "link", "FAILED: "+err.Error(), cause)
-		return nil, fmt.Errorf("%w: %v", ErrDirectorFailed, err)
+		return nil, nil, fmt.Errorf("%w: %v", ErrDirectorFailed, err)
 	}
 	var said []string // what the beat left, less the readings and the question itself
 	for _, a := range out {
@@ -383,7 +392,19 @@ func (l *Link) question(f Frame, cause string, atoms ...string) ([]string, error
 	if l.Fired != nil && len(fired) > 0 {
 		l.Fired(f, cause, fired)
 	}
-	return out, nil
+	return out, fired, nil
+}
+
+// saidBy: the bound sentence of the rule among fired that produced atom ("" none).
+func saidBy(fired []Fired, atom string) string {
+	for _, x := range fired {
+		for _, p := range x.Produce {
+			if strings.ReplaceAll(p, " ", "") == atom {
+				return x.Line
+			}
+		}
+	}
+	return ""
 }
 
 // ── a request ──
@@ -526,11 +547,12 @@ func (l *Link) ask(role, plugin, verb string, slots Frame) (Ticket, Outcome, err
 	}
 	err := l.flush() // what she is owed comes first: the answer may depend on it
 	var out []string
+	var fired []Fired
 	if err == nil {
 		if force == "" || back != "" {
-			out, err = l.question(f, cause, edge, fmt.Sprintf("asker(%s)", role))
+			out, fired, err = l.questionFired(f, cause, edge, fmt.Sprintf("asker(%s)", role))
 		} else {
-			out, err = l.question(f, cause, edge, fmt.Sprintf("saying(%s)", force), fmt.Sprintf("asker(%s)", role))
+			out, fired, err = l.questionFired(f, cause, edge, fmt.Sprintf("saying(%s)", force), fmt.Sprintf("asker(%s)", role))
 		}
 	}
 	if errors.Is(err, ErrDirectorBusy) {
@@ -582,7 +604,7 @@ func (l *Link) ask(role, plugin, verb string, slots Frame) (Ticket, Outcome, err
 		}
 		t.Held, t.Doubted, t.Expires = true, true, l.now().Add(wait)
 		l.file(t)
-		return t.Ticket, Outcome{Status: "doubted", Reason: "doubted", Because: because, Deed: o.Deed, Class: o.Class}, nil
+		return t.Ticket, Outcome{Status: "doubted", Reason: "doubted", Because: because, Deed: o.Deed, Class: o.Class, Said: saidBy(fired, "doubt"+dk)}, nil
 	case has(out, "go"+dk):
 	case has(out, "held"+dk) && has(out, "weigh"+dk):
 		t.Held = true

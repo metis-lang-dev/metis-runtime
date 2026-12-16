@@ -308,6 +308,10 @@ func TestADoubtedDeedWaitsForAPersonsYes(t *testing.T) {
 	if err != nil || o.Status != "doubted" || len(o.Because) != 1 || o.Because[0] != "because(washing,noise,high)" || !tk.Doubted {
 		t.Fatalf("at night: %+v %+v %v", tk, o, err)
 	}
+	// what the person is asked is the sentence of the rule that doubted it, bound (influence's object), not a fixed text
+	if o.Said == "" || !strings.Contains(o.Said, "wash") || strings.Contains(o.Said, "{") {
+		t.Errorf("the doubt's own sentence: %q", o.Said)
+	}
 	if err := r.Done(tk, Outcome{Status: "confirmed"}); err != nil || r.going("washing") != 0 {
 		t.Errorf("a doubted request cannot be done: going %d", r.going("washing"))
 	}
