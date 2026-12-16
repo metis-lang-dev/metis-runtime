@@ -540,6 +540,20 @@ func (l *Link) ask(role, plugin, verb string, slots Frame) (Ticket, Outcome, err
 			edge, manner = fmt.Sprintf("lent(%s,%s)", o.Deed, o.Class), "while"
 		}
 	}
+	// Where the reading of a request comes from (the frame's "quote", her host's: were the interpreter's words for the
+	// call found in the person's heard turn: "heard", or "none"). The ontology says what a reading is (nina-narratives
+	// dialogue: requested | unquoted, one family over the deed and its class, PROV-O: derived from the heard turn by
+	// a quotation, or only attributed to its interpreter). A request heard is told with requested(D, K) beside its
+	// edge; one with none, as a mention of its deed said as a request, with unquoted(D, K): the rules say what becomes
+	// of it. A frame with no quote (a button, a routine, a task's step) has neither; nor has an ontology without them.
+	reading := ""
+	if q := f["quote"]; force == "" && back == "" && (q == "heard" || q == "none") && l.T.Preds["requested"] && l.T.Preds["unquoted"] && l.T.Preds["mentioned"] {
+		reading = fmt.Sprintf("requested(%s,%s)", o.Deed, o.Class)
+		if q == "none" {
+			edge, force, manner = fmt.Sprintf("mentioned(%s,%s)", o.Deed, o.Class), "request", ""
+			reading = fmt.Sprintf("unquoted(%s,%s)", o.Deed, o.Class)
+		}
+	}
 	if force == "" && back == "" && manner == "" { // admitted already: asked once for everything there (sweep.go)
 		if t, ok := l.passed(role, plugin, verb, o, f, cause); ok {
 			return t, Outcome{Status: "admitted", Deed: o.Deed, Class: o.Class}, nil
@@ -549,11 +563,14 @@ func (l *Link) ask(role, plugin, verb string, slots Frame) (Ticket, Outcome, err
 	var out []string
 	var fired []Fired
 	if err == nil {
-		if force == "" || back != "" {
-			out, fired, err = l.questionFired(f, cause, edge, fmt.Sprintf("asker(%s)", role))
-		} else {
-			out, fired, err = l.questionFired(f, cause, edge, fmt.Sprintf("saying(%s)", force), fmt.Sprintf("asker(%s)", role))
+		atoms := []string{edge}
+		if force != "" && back == "" {
+			atoms = append(atoms, fmt.Sprintf("saying(%s)", force))
 		}
+		if reading != "" {
+			atoms = append(atoms, reading)
+		}
+		out, fired, err = l.questionFired(f, cause, append(atoms, fmt.Sprintf("asker(%s)", role))...)
 	}
 	if errors.Is(err, ErrDirectorBusy) {
 		return Ticket{}, Outcome{Status: "busy", Reason: "director_busy", Deed: o.Deed, Class: o.Class}, ErrDirectorBusy

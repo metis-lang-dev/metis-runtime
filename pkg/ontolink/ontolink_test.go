@@ -857,3 +857,26 @@ func TestAQuestionsFiredRulesReachItsHost(t *testing.T) {
 		t.Errorf("CONTROL: without the hook the answer differs: %v %v", out2, err)
 	}
 }
+
+// A request whose reading has no words of the person's heard turn (the frame's quote "none") is told as a mention
+// with unquoted(D, K): her rules (nina-narratives dialogue, agency's unheard) hold it, mild as it is, and the person
+// is asked in the rule's own words. Heard, or with no quote at all (a button), it goes at once.
+func TestAnUnquotedRequestWaitsForTheirYes(t *testing.T) {
+	r := newRig(t)
+	if !r.T.Preds["unquoted"] {
+		t.Skip("her ontology has no dialogue unit")
+	}
+	r.Plugins["music"] = &Plugin{Bridge: &Bridge{Plugin: "music", Domain: "music", Offers: map[string]Offer{"PLAY": {Deed: "begin", Class: "play"}}}}
+	tk, o, err := r.Ask("owner", "music", "PLAY", Frame{"force": "request", "quote": "none"})
+	if err != nil || o.Status != "doubted" || !tk.Doubted || !strings.Contains(o.Said, "own words") {
+		t.Fatalf("unquoted: %+v %+v %v", tk, o, err)
+	}
+	r.Done(tk, Outcome{Status: "declined"})
+	for _, f := range []Frame{{"force": "request", "quote": "heard"}, {"force": "request"}, nil} {
+		c, o, _ := r.Ask("owner", "music", "PLAY", f)
+		if o.Status != "admitted" || c.Doubted {
+			t.Errorf("%v: it goes at once: %+v", f, o)
+		}
+		r.Done(c, Outcome{Status: "declined"})
+	}
+}
