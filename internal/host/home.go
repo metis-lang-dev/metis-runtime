@@ -80,7 +80,7 @@ var homeSweeps = map[string][]struct {
 var homeReads = map[string][]string{
 	"lights": {"light_in", "light_lit", "light_dark", "light_ok", "light_missing", "room_lit", "room_unlit",
 		"occupied", "empty", "vacant", "unsensed", "day", "night", "presence", "home_mode"},
-	"air": {"unit_in", "running", "stopped", "normal_mode", "night_mode", "boost_mode", "heater_on", "heater_off",
+	"air": {"unit_in", "running", "stopped", "mode", "heater_on", "heater_off",
 		"winter_on", "winter_off", "unit_ok", "unit_missing", "cold_out", "mild_out", "out_unknown",
 		"power", "outside", "home_mode"},
 	"scenes": {"someone_home", "nobody_home", "home_unsensed", "day", "night"},
@@ -90,7 +90,7 @@ var homeReads = map[string][]string{
 
 var homeOwned = map[string][]string{ // a unit's power is the world's: its level (power), not owned
 	"lights": {"light_lit", "light_dark", "room_lit", "room_unlit"},
-	"air":    {"normal_mode", "night_mode", "boost_mode", "heater_on", "heater_off", "winter_on", "winter_off"},
+	"air":    {"mode", "heater_on", "heater_off", "winter_on", "winter_off"},
 }
 
 type homeAct struct {
@@ -1138,8 +1138,8 @@ func (w *HomeWorld) Readings(beat int) map[string]bool {
 			{"winter_on", d.winter}, {"winter_off", !d.winter}, {"unit_ok", d.ok}, {"unit_missing", !d.ok}} {
 			r[kv.k+"("+u+")"] = kv.v
 		}
-		for _, p := range []string{"normal", "night", "boost"} {
-			r[p+"_mode("+u+")"] = d.preset == p
+		for _, p := range []string{"normal", "night", "boost"} { // the unit's preset: mode(U, M), one M true
+			r["mode("+u+","+p+")"] = d.preset == p
 		}
 		// the outside sensor sits in the unit: with the fans stopped it reads the unit, not the weather (and,
 		// simulated, before the fans have run levWarmup beats: the world drops those readings)
