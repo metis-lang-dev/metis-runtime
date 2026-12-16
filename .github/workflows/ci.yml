@@ -6,6 +6,11 @@ on:
 
 env:
   METIS_LANG_COMMIT: d108108a55064133c5500dc7ed259cdecccfc9bf   # a pred's marks and its argument types in the sidecar (X2, X3, s-bc9a6dee)
+  # every sibling at a commit, as the plugins' CI pins them (no checkout follows a moving main)
+  PIN_METISPY: 56a89ee897b2a78a5ad6dcf3e13c3f0566a4f558
+  PIN_METIS_CATALOG: 22a418ba19344f999fa79ec2ccc92766f800ea0e
+  PIN_METIS_WORLDS: 45fd662cd88421e8e9fbad7c1c3b2992bee6cf8b
+  PIN_METIS_AGENT: 72cf4adf1bfbc437859d7ad451420562d568a41e
 
 jobs:
   go:
@@ -17,13 +22,13 @@ jobs:
           path: metis-runtime
       # public siblings the tests read (one level above the module)
       - uses: actions/checkout@v4
-        with: {repository: metis-lang-dev/metispy, path: metispy}
+        with: {repository: metis-lang-dev/metispy, ref: '${{ env.PIN_METISPY }}', path: metispy}
       - uses: actions/checkout@v4
-        with: {repository: metis-lang-dev/metis-catalog, path: metis-catalog}
+        with: {repository: metis-lang-dev/metis-catalog, ref: '${{ env.PIN_METIS_CATALOG }}', path: metis-catalog}
       - uses: actions/checkout@v4
-        with: {repository: metis-lang-dev/metis-worlds, path: metis-worlds}
+        with: {repository: metis-lang-dev/metis-worlds, ref: '${{ env.PIN_METIS_WORLDS }}', path: metis-worlds}
       - uses: actions/checkout@v4
-        with: {repository: metis-lang-dev/metis-agent, path: metis-agent}   # its py/: the Python side some tests run
+        with: {repository: metis-lang-dev/metis-agent, ref: '${{ env.PIN_METIS_AGENT }}', path: metis-agent}   # its py/: the Python side some tests run
       - uses: actions/checkout@v4
         with: {repository: metis-lang-dev/metis-lang, ref: '${{ env.METIS_LANG_COMMIT }}', path: metis-lang}
       - uses: actions/setup-python@v5
