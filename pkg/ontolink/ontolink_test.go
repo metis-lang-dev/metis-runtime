@@ -148,8 +148,8 @@ func newRig(t *testing.T) *rig {
 
 func (r *rig) phase() string {
 	st, _ := r.kitchen.Counts()
-	for _, p := range []string{"potential", "under_way", "waiting", "paused"} {
-		if st[p] > 0 {
+	for _, p := range []string{"potential", "under_way", "waiting", "paused"} { // the kitchen's phase(P)
+		if st["phase("+p+")"] > 0 {
 			return p
 		}
 	}
