@@ -150,7 +150,7 @@ func TablesOf(rules []string, director, ontology string) (*Tables, error) {
 		return nil, fmt.Errorf("her own port states no sub_class: her class tree (ontology/port/her.llp)")
 	}
 	t.Kept = map[string]bool{}
-	for _, r := range her.Row("kept") {
+	for _, r := range her.Row("device_kept") {
 		if len(r) == 1 {
 			t.Kept[r[0]] = true
 		}
