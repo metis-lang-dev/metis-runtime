@@ -1,6 +1,7 @@
 package ontolink
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -56,5 +57,46 @@ func TestTheTablesAreTheImageAndHerPort(t *testing.T) {
 	}
 	if ps, err := PredsOf(r.dir.Dir); err != nil || !slices.Contains(ps, "sent") {
 		t.Errorf("the image's own predicates, its routing among them: %v %v", len(ps), err)
+	}
+}
+
+// A DIRECTOR'S OWN CLOCK IS NOT HERS (nina-live TestOfficeBindingSelectsTheRuntimeCatalogue): the office director
+// declares beside its routing a clock over its specialists (changed(domain), tick_s(domain), age_of(domain, age)).
+// Taken for hers, a question had to put age_of back while the clock moved it, and the director failed every question.
+// A predicate over the composition's types (domain, kind) is the director's; hers stay hers. CONTROL: her still and
+// level_is, and a predicate of hers added beside the clock, are known.
+func TestADirectorsOwnClockIsNotHers(t *testing.T) {
+	r := newRig(t)
+	img := t.TempDir()
+	raw, err := os.ReadFile(filepath.Join(r.dir.Dir, "sidecar.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sc map[string]any
+	if err := json.Unmarshal(raw, &sc); err != nil {
+		t.Fatal(err)
+	}
+	card := sc["script"].([]any)[0].(map[string]any)
+	card["atoms"] = append(card["atoms"].([]any),
+		map[string]any{"name": "age_of", "doc": "", "args": []any{"domain", "age"}},
+		map[string]any{"name": "tick_s", "doc": "", "args": []any{"domain"}},
+		map[string]any{"name": "her_probe", "doc": "", "args": []any{"class", "sphere"}})
+	b, _ := json.Marshal(sc)
+	if err := os.WriteFile(filepath.Join(img, "sidecar.json"), b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tb, err := TablesOf(r.ruleNames(), img, filepath.Join(r.src, "ontology"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{"age_of", "tick_s", "sent", "active"} {
+		if tb.Preds[p] {
+			t.Errorf("%s: the director's own, taken for hers", p)
+		}
+	}
+	for _, p := range []string{"her_probe", "level_is", "mentioned"} {
+		if !tb.Preds[p] {
+			t.Errorf("CONTROL: %s, hers, not known", p)
+		}
 	}
 }

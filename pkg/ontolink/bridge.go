@@ -155,21 +155,41 @@ func TablesOf(rules []string, director, ontology string) (*Tables, error) {
 			t.Kept[r[0]] = true
 		}
 	}
-	preds, err := PredsOf(director)
+	preds, err := predsOf(director)
 	if err != nil {
 		return nil, err
 	}
-	for _, p := range preds {
-		if !slices.Contains(routing, p) {
-			t.Preds[p] = true
+	for n, p := range preds {
+		if !slices.Contains(routing, n) && !directorsOwn(p) {
+			t.Preds[n] = true
 		}
 	}
 	return t, nil
 }
 
+// directorsOwn: a predicate over the composition's own types (director_domain: types (domain kind), completed by the
+// instance) is its director's, never hers: its routing, and what a composition adds beside it (the office director's
+// clock: changed, tick_s, age_of). A question never puts one in or takes one away.
+func directorsOwn(p dagent.Pred) bool {
+	return slices.Contains(p.Args, "domain") || slices.Contains(p.Args, "kind")
+}
+
 // PredsOf: the names of the predicates a member's image declares (its sidecar's script), in no order. Its own routing
 // (the director's: routing) is among them, and is the caller's to set apart.
 func PredsOf(dir string) ([]string, error) {
+	ps, err := predsOf(dir)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for n := range ps {
+		out = append(out, n)
+	}
+	return out, nil
+}
+
+// predsOf: the predicates a member's image declares (its sidecar's script), by name.
+func predsOf(dir string) (map[string]dagent.Pred, error) {
 	if dir == "" {
 		return nil, fmt.Errorf("no director image: her predicates are the ones it declares")
 	}
@@ -190,11 +210,7 @@ func PredsOf(dir string) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: sidecar's script: %w", dir, err)
 	}
-	var out []string
-	for n := range ps {
-		out = append(out, n)
-	}
-	return out, nil
+	return ps, nil
 }
 
 // within: the class, or one above it.
