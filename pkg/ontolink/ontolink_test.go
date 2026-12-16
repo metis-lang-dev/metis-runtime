@@ -542,10 +542,16 @@ func TestAnEdgeConsideredCarriesNothingOut(t *testing.T) {
 
 // What nothing explains is the model's; its proposal is her idea, and the director decides what becomes of it. A
 // person is not made to wait for the model.
+// The model's turn is for a level nothing there pushes back (nina-narratives remedy's reading alone, nina-controller
+// 2026-12-16): when the stale air is noticed this bedroom's airing is not there to offer, so it is the model's to think
+// about; its idea is carried once the airing is there again.
 func TestTheModelsTurn(t *testing.T) {
 	r := newRig(t)
+	family := r.family
+	r.family = slices.DeleteFunc(slices.Clone(r.family), func(a string) bool { return a == "still(airing,here)" })
 	r.Tell(Frame{"room": "bedroom"}, "became(freshness,here,low)")
 	r.control("nothing explains it: a note", len(r.Notes) == 1 && r.Notes[0].Atom == "why(freshness,low)" && len(r.carried) == 0)
+	r.family = family
 	release, in := make(chan bool), make(chan bool, 1)
 	r.Propose = func(n Note) (string, string, bool) { in <- true; <-release; return "begin", "airing", true }
 	done := make(chan error)
@@ -570,6 +576,29 @@ func TestTheModelsTurn(t *testing.T) {
 	n := len(r.carried)
 	if err := r.NextSlot(); err != nil || len(r.carried) != n {
 		t.Errorf("a proposal that makes no sense: %v, carried %d more", err, len(r.carried)-n)
+	}
+}
+
+// Her own notice of a level that is off, where a function there pushes it back and nothing known explains it, is her
+// advice, for a person to decide (nina-narratives remedy's reading alone): a suggestion, nothing carried, and not the
+// model's turn. CONTROL: the same room with no airing in it is the model's (TestTheModelsTurn).
+func TestAReadingAloneIsAdvisedNotTheModels(t *testing.T) {
+	r := newRig(t)
+	r.Tell(Frame{"room": "bedroom"}, "became(freshness,here,low)")
+	advised := false
+	for _, s := range r.said {
+		advised = advised || (s.Kind == "suggest" && s.Deed == "begin" && s.Class == "airing")
+	}
+	if !advised || len(r.carried) != 0 || len(r.Notes) != 0 {
+		t.Errorf("stale air where airing is there: said %+v, carried %+v, notes %+v", r.said, r.carried, r.Notes)
+	}
+	r.said, r.Notes = nil, nil
+	r.family = slices.DeleteFunc(slices.Clone(r.family), func(a string) bool { return a == "still(airing,here)" })
+	r.Tell(Frame{"room": "bedroom"}, "became(freshness,here,low)")
+	for _, s := range r.said {
+		if s.Kind == "suggest" {
+			t.Errorf("CONTROL: no airing there, and still advised: %+v", r.said)
+		}
 	}
 }
 
