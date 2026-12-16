@@ -22,7 +22,7 @@ import (
 
 var homeFamilies = [][]string{{"light_lit", "light_dark"}, {"light_ok", "light_missing"}, {"room_lit", "room_unlit"},
 	{"occupied", "empty", "vacant", "unsensed"}, {"day", "night"}, {"running", "stopped"},
-	{"mode"}, {"heater_on", "heater_off"}, {"winter_on", "winter_off"},
+	{"preset"}, {"heater_on", "heater_off"}, {"winter_on", "winter_off"},
 	{"unit_ok", "unit_missing"}, {"cold_out", "mild_out", "out_unknown"}, {"tv_on", "tv_off"},
 	{"tv_ok", "tv_missing"}, {"ir_ready", "ir_absent"}, {"someone_home", "nobody_home", "home_unsensed"},
 	{"cold_room", "comfy_room", "warm_room", "untracked"}, {"humid_room", "fresh_room", "humidity_unknown"}}
@@ -33,7 +33,7 @@ func notExactlyOne(r map[string]bool) map[string]int {
 		p, args, _ := strings.Cut(atom, "(")
 		for i, fam := range homeFamilies {
 			if contains(fam, p) {
-				if len(fam) == 1 { // a valued predicate, mode(U, M): one value true for each first argument
+				if len(fam) == 1 { // a valued predicate, preset(U, M): one value true for each first argument
 					args, _, _ = strings.Cut(args, ",")
 				}
 				k := string(rune('A'+i)) + args
@@ -253,7 +253,7 @@ func TestHomeAssistantMapping(t *testing.T) {
 	for b := 2; b <= levWarmup+1; b++ {
 		r = w.Readings(b)
 	}
-	for _, a := range []string{"running(u2)", "mode(u2,night)", "heater_on(u2)", "winter_off(u2)", "cold_out(u2)", "outside(cold_out,u2)",
+	for _, a := range []string{"running(u2)", "preset(u2,night)", "heater_on(u2)", "winter_off(u2)", "cold_out(u2)", "outside(cold_out,u2)",
 		"stopped(u1)", "out_unknown(u1)", "night", "light_missing(l1)", "tv_missing(t1)", "unsensed(r1)", "ir_absent"} {
 		if !r[a] {
 			t.Errorf("want %s", a)
