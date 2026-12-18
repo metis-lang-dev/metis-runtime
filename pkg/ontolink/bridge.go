@@ -305,13 +305,22 @@ type DeedOn struct{ Deed, Class string }
 
 // For is the offer as it is for a device of type typ (its own kind, else its nearest type above with one), and
 // whether its deed is known: always for a verb with one meaning; for one with Kinds, only from the device's type.
-// verbsOf: the verbs offered over kinds that have a deed for a device of type typ (its own or a parent's), sorted.
+// verbsOf: the verbs that have a deed for a device of type typ (its own or a parent's), sorted: a verb over kinds
+// that has one for it, or a verb the port gave one kind alone (Offer.Device: SOUND and SILENCE, a siren's alone).
 func (b *Bridge) verbsOf(typ string) []string {
 	var out []string
 	for _, v := range sorted(b.Offers) {
-		if o := b.Offers[v]; len(o.Kinds) > 0 {
+		o := b.Offers[v]
+		if len(o.Kinds) > 0 {
 			if _, ok := o.For(typ, b.Types); ok {
 				out = append(out, v)
+			}
+			continue
+		}
+		for t, seen := typ, 0; o.Device != "" && t != "" && seen < 64; t, seen = b.Types[t], seen+1 {
+			if t == o.Device {
+				out = append(out, v)
+				break
 			}
 		}
 	}

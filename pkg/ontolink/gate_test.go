@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -1071,12 +1072,16 @@ func TestAKindCarriesOnlyWhatItDoes(t *testing.T) {
 // declined.
 func TestAKindsOwnVerbsAreSaidWhenItHasNoneOfTheAsked(t *testing.T) {
 	r, g, _ := gateRig(t)
+	// as her devices port is read (port.go): ON and OFF over several kinds, SOUND and SILENCE of one kind alone
+	// (Offer.Device), ARM of another; the siren's type a child of the port's own
 	r.Plugins["devices"] = &Plugin{Bridge: &Bridge{Plugin: "devices", Domain: "devices", Offers: map[string]Offer{
-		"ON":      {Kinds: map[string]DeedOn{"ha_light": {"begin", "lighting"}}},
-		"OFF":     {Kinds: map[string]DeedOn{"ha_light": {"end", "lighting"}}},
-		"SOUND":   {Kinds: map[string]DeedOn{"ha_siren": {"begin", "alarming"}}},
-		"SILENCE": {Kinds: map[string]DeedOn{"ha_siren": {"end", "alarming"}}}},
-		Devices: map[string]string{"hallway siren": "ha_siren", "hall lamp": "ha_light", "mystery box": "", "router": "ha_router"}}}
+		"ON":      {Kinds: map[string]DeedOn{"ha_light": {"begin", "lighting"}, "ha_fan": {"begin", "airing"}}},
+		"OFF":     {Kinds: map[string]DeedOn{"ha_light": {"end", "lighting"}, "ha_fan": {"end", "airing"}}},
+		"SOUND":   {Deed: "begin", Class: "alarming", Device: "ha_siren"},
+		"SILENCE": {Deed: "end", Class: "alarming", Device: "ha_siren"},
+		"ARM":     {Deed: "arm", Class: "guarding", Device: "ha_alarm_control_panel"}},
+		Devices: map[string]string{"hallway siren": "ha_siren_loud", "hall lamp": "ha_light", "mystery box": "", "router": "ha_router"},
+		Types:   map[string]string{"ha_siren_loud": "ha_siren"}}}
 	ask := func(id, device string) string {
 		t.Helper()
 		v, err := g.Ask(req(id, "owner", "devices", "OFF", map[string]any{"device": device}))
@@ -1095,5 +1100,13 @@ func TestAKindsOwnVerbsAreSaidWhenItHasNoneOfTheAsked(t *testing.T) {
 	}
 	if got := ask("t3", "hall lamp"); strings.Contains(got, "cannot") || strings.Contains(got, "does not do this") {
 		t.Errorf("CONTROL: OFF of a lamp declined: %q", got)
+	}
+	// her devices port as it is read: a siren's verbs are SOUND and SILENCE, never OFF
+	if got, _, err := ReadDomains(r.T, filepath.Join(r.src, "devices")); err == nil && got["devices"] != nil {
+		if v := got["devices"].verbsOf("ha_siren"); !slices.Equal(v, []string{"SILENCE", "SOUND"}) {
+			t.Errorf("her devices port: a siren's verbs %v", v)
+		}
+	} else {
+		t.Logf("no devices port here (%v)", err)
 	}
 }
