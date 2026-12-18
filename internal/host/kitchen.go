@@ -119,8 +119,10 @@ type Shared struct {
 	// environment)
 	Apply  func(semhome.Event) (semhome.Out, error)
 	Device Device
-	mu     sync.Mutex
-	home   *HomeWorld
+	// Now: with Sem, the embedding's clock (seconds) for the world's own events (nil: the machine's, host.Now)
+	Now  func() float64
+	mu   sync.Mutex
+	home *HomeWorld
 }
 
 // Home is the process's home world, made on first use from the map under Root.
@@ -143,6 +145,9 @@ func (s *Shared) Home() (*HomeWorld, error) {
 			if dev != nil {
 				sem := NewHomeSem(m, s.Sem, dev)
 				sem.Apply = s.Apply
+				if s.Now != nil {
+					sem.Now = s.Now
+				}
 				back = sem
 			}
 		}

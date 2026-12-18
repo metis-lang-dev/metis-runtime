@@ -75,6 +75,10 @@ type Options struct {
 	Sem    *semhome.Home
 	Apply  func(semhome.Event) (semhome.Out, error)
 	Device Device
+	// Now: with Sem, the embedding's clock in seconds, which the world's own events (a settle, a scene's set) are
+	// stamped by (nil: the machine's). An embedding whose clock is not the machine's (a harness's simulated one) gives
+	// it, or what it sets on its clock (a timer's deadline) is never reached by the world's
+	Now func() float64
 
 	OnReasoning func(Reasoning) // every reply worth telling (nil: dropped)
 	// Composed: the packages run as the home's composition (Root/domains/composition.yaml, its image built
@@ -163,7 +167,7 @@ func Open(o Options) (*Service, error) {
 	s.proc = &dagent.Process{Root: o.Root, Metisc: o.Metisc, Names: o.Packages, Records: o.Records, Session: o.Session}
 	if o.Sem != nil {
 		sh := s.proc.Shared()
-		sh.Sem, sh.Apply = o.Sem, o.Apply
+		sh.Sem, sh.Apply, sh.Now = o.Sem, o.Apply, o.Now
 		if o.Device != nil {
 			sh.Device = o.Device
 		}
