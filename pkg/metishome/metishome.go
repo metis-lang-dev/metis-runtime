@@ -53,6 +53,20 @@ type Outcome struct {
 	Unplaced *dagent.Unplaced `json:"unplaced,omitempty"`
 }
 
+// Pending: the rules had not decided when the caller stopped waiting (its context ended). The request stands: its
+// outcome comes later, as a Reasoning whose Request is the request's id (its proposal, BeginProposal) and Final.
+func (o Outcome) Pending() bool { return o.Status == pending }
+
+// pending is the outcome's status while the rules have not decided.
+const pending = "pending"
+
+// Final: an outcome a request ends on (a result: done, refused, failed, expired, cancelled), not its progress nor a
+// thing noticed unasked.
+func (r Reasoning) Final() bool { return r.Kind == "result" && final[r.Status] }
+
+// Request: the id of the request this answers ("" for none: a thing noticed, a surprise).
+func (r Reasoning) Request() string { id, _ := r.Reply["id"].(string); return id }
+
 // Reasoning is one reply of the rules worth telling: an outcome (Kind result), a thing noticed
 // unasked (event), a surprise, an error. Line is its REASONING text, as FSTTM's stream reads it.
 type Reasoning struct {
@@ -359,7 +373,7 @@ func (s *Service) Call(ctx context.Context, tool string, args map[string]any) Ou
 	case o := <-out:
 		return o
 	case <-ctx.Done():
-		return Outcome{Status: "pending", Text: "the rules have not decided yet; the outcome will come in REASONING"}
+		return Outcome{Status: pending, Text: "the rules have not decided yet; the outcome will come in REASONING"}
 	}
 }
 

@@ -114,7 +114,7 @@ func (s *Service) Yes(ctx context.Context, id string) Outcome {
 	case o := <-out:
 		return o
 	case <-ctx.Done():
-		return Outcome{Status: "pending", Text: "the rules have not decided yet; the outcome will come in REASONING"}
+		return Outcome{Status: pending, Text: "the rules have not decided yet; the outcome will come in REASONING"}
 	}
 }
 
