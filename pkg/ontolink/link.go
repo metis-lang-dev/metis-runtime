@@ -169,7 +169,18 @@ type ticket struct {
 	began string
 	prev  string
 	sent  bool
+	takes string // a withdrawal's: the deed done before that it takes back
 }
+
+// personDeed: a deed a person asked for and she carried out, and whether a withdrawal has taken it back since.
+type personDeed struct {
+	deed string
+	back bool
+}
+
+// keptDeeds: how many of a class's deeds a person may still take back, the latest (a class holds many things: her
+// statements are one class, and "I'm not Victor" is no reason "I'm not away" cannot follow).
+const keptDeeds = 16
 
 // Plugin is whatever carries deeds out. M nil: a skill of the composition, which its host runs (Ask and Done only).
 type Plugin struct {
@@ -301,8 +312,8 @@ type Link struct {
 	tickets map[int]*ticket
 	nticket int
 	owes    []owed
-	did     map[string]string // a plugin's class → the deed a person asked for and she did last on it (happened)
-	passes  map[string]pass   // a device's call her answer to everything there admitted (sweep.go AskAll)
+	did     map[string][]personDeed // a plugin's class → the deeds a person asked for and she did on it, the latest last
+	passes  map[string]pass         // a device's call her answer to everything there admitted (sweep.go AskAll)
 }
 
 func (l *Link) log(from, to, what, cause string) {
@@ -534,7 +545,7 @@ func (l *Link) ask(role, plugin, verb string, slots Frame) (Ticket, Outcome, err
 	// and the director says what takes it back (activity: undoes, restores, final). Only when that is the very deed
 	// this call names is the call a request for it; anything else stays a mention, and nothing is done.
 	back := ""
-	if d := l.did[plugin+" "+o.Class]; force == "withdrawal" && d != "" && d != o.Deed && l.T.Preds["taken_back"] {
+	if d := l.toTakeBack(plugin+" "+o.Class, o.Deed); force == "withdrawal" && d != "" && l.T.Preds["taken_back"] {
 		edge, back = fmt.Sprintf("taken_back(%s,%s)", d, o.Class), d
 	}
 	// The manner of a request (the frame's "manner"): asked again with no outcome of the first seen, or asked for a
@@ -596,7 +607,7 @@ func (l *Link) ask(role, plugin, verb string, slots Frame) (Ticket, Outcome, err
 		l.log("link", role, "said as "+force+", and the director takes it as asked", cause)
 		force = ""
 	}
-	t := &ticket{Ticket: Ticket{Role: role, Plugin: plugin, Verb: verb, Deed: o.Deed, Class: o.Class}, f: f}
+	t := &ticket{Ticket: Ticket{Role: role, Plugin: plugin, Verb: verb, Deed: o.Deed, Class: o.Class}, f: f, takes: back}
 	switch {
 	case force != "" && has(out, "deferred"+dk):
 		l.log("link", role, "not asked: it waits for what it depends on", cause)
@@ -796,18 +807,45 @@ func (l *Link) Confirmed(t Ticket) error {
 	return l.happened(tk, fmt.Sprintf("%s: %s on a %s (ticket %d), confirmed by a reading", t.Role, t.Deed, t.Class, t.ID))
 }
 
-// didIt keeps the last deed carried out on a plugin's class when a person asked for it: theirs to take back with a
-// word (ask: a withdrawal after the deed). Sent counts: what went to a device may well have been done. A deed of
-// her own, or of a routine, is nobody's request to withdraw.
+// didIt keeps the deeds carried out on a plugin's class when a person asked for them: theirs to take back with a
+// word (ask: a withdrawal after the deed), each once. A withdrawal's own deed marks the one it took back, and is kept
+// too (a withdrawal of the withdrawal takes that back). Sent counts: what went to a device may well have been done.
+// A deed of her own, or of a routine, is nobody's request to withdraw, and what was asked before it is past taking back.
 func (l *Link) didIt(tk *ticket) {
 	if l.did == nil {
-		l.did = map[string]string{}
+		l.did = map[string][]personDeed{}
 	}
-	if person(tk.Role) {
-		l.did[tk.Plugin+" "+tk.Class] = tk.Deed
-	} else {
-		delete(l.did, tk.Plugin+" "+tk.Class)
+	k := tk.Plugin + " " + tk.Class
+	if !person(tk.Role) {
+		delete(l.did, k)
+		return
 	}
+	ds := l.did[k]
+	if tk.takes != "" {
+		for i := len(ds) - 1; i >= 0; i-- {
+			if !ds[i].back && ds[i].deed == tk.takes {
+				ds[i].back = true
+				break
+			}
+		}
+	}
+	ds = append(ds, personDeed{deed: tk.Deed})
+	if len(ds) > keptDeeds {
+		ds = ds[len(ds)-keptDeeds:]
+	}
+	l.did[k] = ds
+}
+
+// toTakeBack: the deed on a plugin's class a withdrawal of deed takes back: the latest a person asked for, not taken
+// back yet, and not that deed itself ("" none).
+func (l *Link) toTakeBack(k, deed string) string {
+	ds := l.did[k]
+	for i := len(ds) - 1; i >= 0; i-- {
+		if !ds[i].back && ds[i].deed != deed {
+			return ds[i].deed
+		}
+	}
+	return ""
 }
 
 // happened: the deed was done: the procedure it ends is over, the wait it ends is closed, and the director hears it.

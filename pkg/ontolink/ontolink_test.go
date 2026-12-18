@@ -770,6 +770,34 @@ func TestAWithdrawalAfterTheDeedTakesItBack(t *testing.T) {
 	}
 }
 
+// Two things told and each taken back: "my name is Victor", "I'm going away", then "I'm not Victor" and "I'm not
+// away" (voice-explore, 2026-12-18: the second was held back as a mention, since all her statements are one class and
+// the link kept one last deed per class, the first withdrawal's own). Each deed a person asked for is theirs to take
+// back once, the latest first. CONTROL: a third withdrawal, with nothing left to take back, changes nothing.
+func TestEachThingToldIsTakenBackOnce(t *testing.T) {
+	r := newRig(t)
+	if !r.T.Preds["taken_back"] || r.Plugins["told"] == nil {
+		t.Skip("this catalog has no told card or no taken_back")
+	}
+	for _, rel := range []string{"named", "away"} {
+		k, o, err := r.Ask("owner", "told", "KEEP", Frame{"relation": rel})
+		if err != nil || o.Status != "admitted" {
+			t.Fatalf("KEEP %s: %+v %v", rel, o, err)
+		}
+		r.Done(k, Outcome{Status: "sent"})
+	}
+	for _, rel := range []string{"named", "away"} {
+		back, o, err := r.Ask("owner", "told", "FORGET", Frame{"relation": rel, "force": "withdrawal"})
+		if err != nil || o.Status != "admitted" || o.Deed != "remove" {
+			t.Fatalf("taking back %s, after the other was taken back: %+v %v\n%v", rel, o, err, r.Journal)
+		}
+		r.Done(back, Outcome{Status: "sent"})
+	}
+	if _, o, _ := r.Ask("owner", "told", "FORGET", Frame{"relation": "named", "force": "withdrawal"}); o.Status != "declined" || o.Reason != "left" {
+		t.Errorf("CONTROL: a third withdrawal, with both taken back, was done: %+v", o)
+	}
+}
+
 // "I've just started cooking pasta" is a statement: its interpreter thought of a timer, and nobody asked for one.
 // "I'm vegetarian" is one too, and taking note of it is what it gives: the director makes that mention a request
 // (agency: heed), and it goes the usual way. CONTROL: a question about noting it notes nothing.
