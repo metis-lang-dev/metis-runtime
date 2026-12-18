@@ -1063,3 +1063,37 @@ func TestAKindCarriesOnlyWhatItDoes(t *testing.T) {
 		t.Errorf("CONTROL: a plain verb on function does not carry a timer: %q", v)
 	}
 }
+
+// A verb over kinds asked of a device whose kind has no deed for it is declined with the verbs that kind has (R1,
+// 2026-12-18: "stop the hallway siren" was asked as OFF; told only "cannot", the model gave up and the siren sounded
+// on): a siren is silenced, and SOUND and SILENCE are said back, never OFF nor ON. CONTROLS: a device of no declared
+// kind and a device no kind's verb reaches are told no verbs (nothing to offer is invented); a lamp's OFF is not
+// declined.
+func TestAKindsOwnVerbsAreSaidWhenItHasNoneOfTheAsked(t *testing.T) {
+	r, g, _ := gateRig(t)
+	r.Plugins["devices"] = &Plugin{Bridge: &Bridge{Plugin: "devices", Domain: "devices", Offers: map[string]Offer{
+		"ON":      {Kinds: map[string]DeedOn{"ha_light": {"begin", "lighting"}}},
+		"OFF":     {Kinds: map[string]DeedOn{"ha_light": {"end", "lighting"}}},
+		"SOUND":   {Kinds: map[string]DeedOn{"ha_siren": {"begin", "alarming"}}},
+		"SILENCE": {Kinds: map[string]DeedOn{"ha_siren": {"end", "alarming"}}}},
+		Devices: map[string]string{"hallway siren": "ha_siren", "hall lamp": "ha_light", "mystery box": "", "router": "ha_router"}}}
+	ask := func(id, device string) string {
+		t.Helper()
+		v, err := g.Ask(req(id, "owner", "devices", "OFF", map[string]any{"device": device}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v.Text
+	}
+	if got := ask("t1", "hallway siren"); !strings.Contains(got, "What it does: SILENCE, SOUND.") || strings.Contains(got, "OFF") {
+		t.Errorf("OFF of a siren: %q", got)
+	}
+	for _, dev := range []string{"mystery box", "router"} {
+		if got := ask("t-"+dev, dev); got != "Not done: this is nothing I can do (cannot)." {
+			t.Errorf("CONTROL: OFF of %s: %q", dev, got)
+		}
+	}
+	if got := ask("t3", "hall lamp"); strings.Contains(got, "cannot") || strings.Contains(got, "does not do this") {
+		t.Errorf("CONTROL: OFF of a lamp declined: %q", got)
+	}
+}

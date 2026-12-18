@@ -122,6 +122,10 @@ type Outcome struct {
 	Owed  string // admitted, for a while: the plugin's verb that takes it back when the time is up
 	Deed  string
 	Class string
+	// Instead: declined cannot, a verb over kinds asked of a device whose kind has no deed for it: the plugin's verbs
+	// that kind has (a siren is silenced, never turned off: SILENCE where OFF was asked), so the asker can ask again
+	// by the one that fits (R1, 2026-12-18: told only "cannot", the model gave up and the siren sounded on)
+	Instead []string
 }
 
 // ErrDirectorFailed: the director could not be asked. Every act of that request fails (the user, 2026-12-01).
@@ -505,7 +509,11 @@ func (l *Link) ask(role, plugin, verb string, slots Frame) (Ticket, Outcome, err
 				which = "a " + typ + " has none"
 			}
 			l.log(role, "link", fmt.Sprintf("declined: %s is a deed for each kind of device, and %s", verb, which), cause)
-			return Ticket{}, declined("cannot"), nil
+			out := declined("cannot")
+			if typ != "" {
+				out.Instead = p.Bridge.verbsOf(typ)
+			}
+			return Ticket{}, out, nil
 		}
 		o = x
 	}

@@ -198,6 +198,10 @@ func declinedText(o Outcome) string {
 	case "deferred":
 		return "Not done yet: it depends on something that is not known yet. Find that out first and then ask for it as a request, or keep it as a routine that starts when it is so."
 	}
+	if o.Reason == "cannot" && len(o.Instead) > 0 {
+		return "Not done: that device does not do this. What it does: " + strings.Join(o.Instead, ", ") +
+			". If one of them is what was asked, ask again with it."
+	}
 	return "Not done: this is nothing I can do (" + o.Reason + ")."
 }
 
