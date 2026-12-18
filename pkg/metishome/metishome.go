@@ -57,6 +57,13 @@ type Outcome struct {
 // outcome comes later, as a Reasoning whose Request is the request's id (its proposal, BeginProposal) and Final.
 func (o Outcome) Pending() bool { return o.Status == pending }
 
+// Failed: the call did not happen (refused, failed, an error, expired, cancelled). The one place that decides it from
+// the status: a caller says a failed result as not done, never as done, by whatever path it came (her voice's calls,
+// her tasks', a held call's).
+func (o Outcome) Failed() bool { return notDone[o.Status] }
+
+var notDone = map[string]bool{"refused": true, "failed": true, "error": true, "expired": true, "cancelled": true}
+
 // pending is the outcome's status while the rules have not decided.
 const pending = "pending"
 
