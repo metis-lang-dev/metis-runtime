@@ -1123,6 +1123,9 @@ func TestARequestForAWhileWithNoWayBackAsksToLeaveItSo(t *testing.T) {
 		t.Fatalf("no way back: %+v %v", v, err)
 	}
 	in := v.Instead
+	if got := LeftSo("set the timer"); got != "set the timer, and leave it so (nothing takes it back)" {
+		t.Fatalf("its question: %q", got)
+	}
 	if in.ID != "t1" || in.Domain != "music" || in.Verb != "PLAY" || in.Args["what"] != "jazz" || in.Args["quote"] != "heard" ||
 		in.Args["manner"] != nil || in.Args["for_minutes"] != nil {
 		t.Fatalf("instead: %+v", in)

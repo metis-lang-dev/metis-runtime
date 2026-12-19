@@ -155,6 +155,10 @@ func (g *Gate) Ask(q metishome.Request) (metishome.Verdict, error) {
 	return metishome.Verdict{Text: declinedText(o)}, nil
 }
 
+// LeftSo: what the person is asked about a request for a while that nothing would take back (Verdict.Instead), from
+// its words as a deed ("set the timer: minutes “20”"): done and left so.
+func LeftSo(what string) string { return what + ", and leave it so (nothing takes it back)" }
+
 // leftSo: a request asked for a while, as done and left so (its manner and its time dropped): what the person is asked
 // about when nothing would take it back.
 func leftSo(q metishome.Request) *metishome.Request {
