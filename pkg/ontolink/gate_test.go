@@ -1110,3 +1110,40 @@ func TestAKindsOwnVerbsAreSaidWhenItHasNoneOfTheAsked(t *testing.T) {
 		t.Logf("no devices port here (%v)", err)
 	}
 }
+
+// A request for a while that nothing would take back is not done, and the person is asked whether to do it and leave
+// it so: the verdict carries that request (Instead: its manner and its time dropped, its own words kept), for the
+// caller to ask on its card and carry on their yes (nina-controller, 2026-12-19: every hold her rules ask the person
+// goes through her one confirm card). CONTROLS: a refusal that asks nothing carries none; with a way back it passes.
+func TestARequestForAWhileWithNoWayBackAsksToLeaveItSo(t *testing.T) {
+	_, g, _ := gateRig(t)
+	q := req("t1", "owner", "music", "PLAY", map[string]any{"what": "jazz", "manner": "while", "for_minutes": 10, "quote": "heard"})
+	v, err := g.Ask(q)
+	if err != nil || v.OK || v.Instead == nil || !strings.Contains(v.Text, "leave it so") {
+		t.Fatalf("no way back: %+v %v", v, err)
+	}
+	in := v.Instead
+	if in.ID != "t1" || in.Domain != "music" || in.Verb != "PLAY" || in.Args["what"] != "jazz" || in.Args["quote"] != "heard" ||
+		in.Args["manner"] != nil || in.Args["for_minutes"] != nil {
+		t.Fatalf("instead: %+v", in)
+	}
+	if q.Args["manner"] != "while" { // the request asked is not changed
+		t.Fatalf("the asked request changed: %v", q.Args)
+	}
+	g.As = nil // CONTROL: nobody asked: refused, and nothing asked of the person
+	if v, err := g.Ask(req("t2", "", "music", "PLAY", nil)); err != nil || v.OK || v.Instead != nil {
+		t.Fatalf("CONTROL: a refusal that asks nothing: %+v %v", v, err)
+	}
+	g.As = Everybody
+	g.Owed = func(metishome.Request, string) {}
+	// her rules' own: a timer set for a while (claudia's harness, 2026-12-18: a 20 minute timer with for_minutes), whose
+	// owed deed they do not know: asked to leave it so
+	timer := req("t4", "owner", "timers", "SET", map[string]any{"minutes": 20, "subject": "pasta", "manner": "while", "for_minutes": 20})
+	if v, err := g.Ask(timer); err != nil || v.OK || v.Instead == nil || v.Instead.Args["manner"] != nil || v.Instead.Args["minutes"] != 20 {
+		t.Fatalf("a timer for a while: %+v %v", v, err)
+	}
+	// CONTROL: a way back known: done for a while, nothing asked
+	if v, err := g.Ask(req("t3", "owner", "music", "PLAY", map[string]any{"what": "jazz", "manner": "while", "for_minutes": 10})); err != nil || !v.OK || v.Instead != nil {
+		t.Fatalf("CONTROL: with a way back: %+v %v", v, err)
+	}
+}

@@ -39,11 +39,15 @@ type Request struct {
 //
 // Until, with not OK: it is doubted and not refused, and a person's yes until then may release exactly this request
 // (Service.Yes; the gate must be a Confirmer).
+//
+// Instead, with not OK: her rules ask the person whether to do this request instead, in another manner (asked for a
+// while with no way back: done and left so); the person's yes is the caller's to carry. nil: nothing is asked.
 type Verdict struct {
-	OK    bool
-	Text  string
-	Token any
-	Until time.Time
+	OK      bool
+	Text    string
+	Token   any
+	Until   time.Time
+	Instead *Request
 }
 
 // Confirmer is a gate that can doubt: a person's yes, by a role, to the request its verdict doubted. → its verdict now.

@@ -134,7 +134,7 @@ func (g *Gate) Ask(q metishome.Request) (metishome.Verdict, error) {
 		return metishome.Verdict{OK: true, Token: t}, nil
 	}
 	if f["manner"] == "while" && g.Owed == nil { // nobody here would take it back
-		return metishome.Verdict{Text: declinedText(Outcome{Reason: "no_way_back"})}, nil
+		return metishome.Verdict{Text: declinedText(Outcome{Reason: "no_way_back"}), Instead: leftSo(q)}, nil
 	}
 	t, o, err := g.L.Ask(role, q.Domain, q.Verb, f)
 	if err != nil {
@@ -149,7 +149,23 @@ func (g *Gate) Ask(q metishome.Request) (metishome.Verdict, error) {
 	case "doubted":
 		return metishome.Verdict{Token: t, Until: t.Expires, Text: o.Asking()}, nil
 	}
+	if o.Reason == "no_way_back" { // the person is asked whether to do it and leave it so
+		return metishome.Verdict{Text: declinedText(o), Instead: leftSo(q)}, nil
+	}
 	return metishome.Verdict{Text: declinedText(o)}, nil
+}
+
+// leftSo: a request asked for a while, as done and left so (its manner and its time dropped): what the person is asked
+// about when nothing would take it back.
+func leftSo(q metishome.Request) *metishome.Request {
+	args := make(map[string]any, len(q.Args))
+	for k, v := range q.Args {
+		args[k] = v
+	}
+	delete(args, "manner")
+	delete(args, "for_minutes")
+	q.Args = args
+	return &q
 }
 
 // AskAll: a request of a card's verb for everything under CLASS there, asked of her rules once (Link.AskAll), as Ask
