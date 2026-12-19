@@ -106,6 +106,8 @@ var homeActs = map[string]homeAct{
 	"air_night": {"unit", "preset", "night"}, "air_night_from_boost": {"unit", "preset", "night"},
 	"sweep_night": {"unit", "preset", "night"}, "sweep_night_boost": {"unit", "preset", "night"},
 	"air_boost": {"unit", "preset", "boost"}, "air_boost_from_night": {"unit", "preset", "boost"},
+	// boost asked of a stopped unit: its start now, its boost once the world says it runs (air.llp, 2026-12-19)
+	"air_on_then_boost": {"unit", "on", nil}, "air_boost_once_running": {"unit", "preset", "boost"},
 	"normal_from_night": {"unit", "preset", "normal"}, "normal_from_boost": {"unit", "preset", "normal"},
 	"heater_up": {"unit", "heater", true}, "heater_down": {"unit", "heater", false},
 	"winter_up": {"unit", "winter", true}, "winter_down": {"unit", "winter", false},

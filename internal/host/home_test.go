@@ -388,3 +388,46 @@ func filterPrefix(dos []string, pred string) []string {
 	}
 	return out
 }
+
+// A boost asked of a stopped unit is two deeds (air.llp, the user 2026-12-19: "start prana and then boost"): its
+// start (air_on_then_boost: the unit's fans on), then, once the world says it runs, its boost (air_boost_once_running:
+// the boost preset). CONTROL: a rule of no act moves nothing.
+func TestHomeBoostOnAStoppedUnitStartsItThenBoosts(t *testing.T) {
+	st := func(id, state string) map[string]any {
+		return map[string]any{"entity_id": id, "state": state, "attributes": map[string]any{}}
+	}
+	states := []any{st("fan.lab_supply_fan", "on"), st("fan.lab_extract_fan", "on"),
+		st("fan.bedroom_badriom_supply_fan", "off"), st("fan.bedroom_badriom_extract_fan", "off"), st("sun.sun", "below_horizon")}
+	var mu sync.Mutex
+	var calls []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "GET" {
+			json.NewEncoder(w).Encode(states)
+			return
+		}
+		b, _ := io.ReadAll(r.Body)
+		var body map[string]any
+		json.Unmarshal(b, &body)
+		mu.Lock()
+		calls = append(calls, fmt.Sprintf("%s %v", r.URL.Path[len("/api/services/"):], body["entity_id"]))
+		mu.Unlock()
+		w.Write([]byte("[]"))
+	}))
+	defer srv.Close()
+	m := testMap(t)
+	w := NewHomeWorld(m, NewHomeHA(m, srv.URL, "t0k"))
+	w.Readings(1)
+	got := func() []string { mu.Lock(); defer mu.Unlock(); c := calls; calls = nil; return c }
+	NewHomeView("air", w).OnEvent("boost_start_taken", []string{"u1"}) // CONTROL: no act
+	if c := got(); len(c) != 0 {
+		t.Fatalf("CONTROL: a rule of no act called %v", c)
+	}
+	NewHomeView("air", w).OnEvent("air_on_then_boost", []string{"u1"})
+	if c := got(); len(c) == 0 || !strings.HasPrefix(c[0], "fan/turn_on fan.bedroom_badriom_") {
+		t.Fatalf("the start: %v", c)
+	}
+	NewHomeView("air", w).OnEvent("air_boost_once_running", []string{"u1"})
+	if c := got(); len(c) != 1 || c[0] != "fan/set_preset_mode fan.bedroom_badriom_supply_fan" {
+		t.Fatalf("the boost: %v", c)
+	}
+}
