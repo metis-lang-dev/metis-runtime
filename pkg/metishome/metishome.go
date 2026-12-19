@@ -62,6 +62,9 @@ func (o Outcome) Pending() bool { return o.Status == pending }
 // her tasks', a held call's).
 func (o Outcome) Failed() bool { return notDone[o.Status] }
 
+// Done: the call happened (not refused, failed, doubted or still pending): what a caller says as done, and only it.
+func (o Outcome) Done() bool { return o.Status == "done" }
+
 var notDone = map[string]bool{"refused": true, "failed": true, "error": true, "expired": true, "cancelled": true}
 
 // pending is the outcome's status while the rules have not decided.

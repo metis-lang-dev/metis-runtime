@@ -15,3 +15,15 @@ func TestFailedIsDecidedByTheStatusAlone(t *testing.T) {
 		}
 	}
 }
+
+// Done is a done result alone: a doubted, waiting, refused or empty one is not, whatever its words (CONTROL: done).
+func TestDoneIsADoneResultAlone(t *testing.T) {
+	if !(Outcome{Status: "done"}).Done() {
+		t.Fatal("CONTROL: done is not done")
+	}
+	for _, s := range []string{pending, "doubted", "refused", "failed", ""} {
+		if (Outcome{Status: s, Text: "It is done."}).Done() {
+			t.Fatalf("%q is done", s)
+		}
+	}
+}
