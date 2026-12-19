@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"github.com/metis-lang-dev/metis-runtime/internal/host"
 	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -271,6 +272,38 @@ func CardHandles(root, pkg, typ string) []string {
 	out := slices.Clone(known[typ])
 	orderBy(out, rank)
 	return out
+}
+
+// HandleOf: the handle of package pkg's card, of type typ, that a person's word names, as its intent.yaml writes it:
+// the handle's own name, or one of its description's words (case aside). ok false: none does, or the card does not
+// read. For a host that must know a request's handle before the rules resolve it (a check that does nothing).
+func (s *Service) HandleOf(pkg, typ, word string) (string, bool) {
+	return CardHandleOf(s.o.Root, pkg, typ, word)
+}
+
+// CardHandleOf: HandleOf for the composition at root.
+func CardHandleOf(root, pkg, typ, word string) (string, bool) {
+	b, err := os.ReadFile(filepath.Join(root, "domains", pkg, "intent.yaml"))
+	if err != nil {
+		return "", false
+	}
+	var card struct {
+		Handles map[string]map[string]struct {
+			Description []string `yaml:"description"`
+		} `yaml:"handles"`
+	}
+	if yaml.Unmarshal(b, &card) != nil {
+		return "", false
+	}
+	w := strings.TrimSpace(word)
+	for _, name := range slices.Sorted(maps.Keys(card.Handles[typ])) {
+		if strings.EqualFold(name, w) || slices.ContainsFunc(card.Handles[typ][name].Description, func(d string) bool {
+			return strings.EqualFold(d, w)
+		}) {
+			return name, true
+		}
+	}
+	return "", false
 }
 
 // orderLike keeps the names in the order the handles are written (map iteration over kinds is not).
