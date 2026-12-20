@@ -182,10 +182,15 @@ func (l *Link) Remove(name string) error {
 		}
 	}
 	delete(l.current, name)
+	gone := false
 	for k := range l.did {
 		if strings.HasPrefix(k, name+" ") {
 			delete(l.did, k)
+			gone = true
 		}
+	}
+	if gone {
+		l.kept()
 	}
 	l.log("link", name, "taken away", "")
 	p.M.Close()

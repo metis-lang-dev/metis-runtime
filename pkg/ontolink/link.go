@@ -3,6 +3,7 @@ package ontolink
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -178,6 +179,65 @@ type personDeed struct {
 	back bool
 }
 
+// DoneDeed: a deed a person asked for and she carried out on a plugin's class, as the link keeps it for a withdrawal to
+// take back (personDeed), for its host to keep across a restart.
+type DoneDeed struct {
+	Plugin string `json:"plugin"`
+	Class  string `json:"class"`
+	Deed   string `json:"deed"`
+	Back   bool   `json:"back,omitempty"`
+}
+
+// DoneDeeds: what a withdrawal may still take back, by plugin and class, the latest last in each.
+func (l *Link) DoneDeeds() []DoneDeed {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.doneDeeds()
+}
+
+func (l *Link) doneDeeds() []DoneDeed {
+	var out []DoneDeed
+	keys := make([]string, 0, len(l.did))
+	for k := range l.did {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	for _, k := range keys {
+		i := strings.LastIndex(k, " ")
+		for _, d := range l.did[k] {
+			out = append(out, DoneDeed{Plugin: k[:i], Class: k[i+1:], Deed: d.deed, Back: d.back})
+		}
+	}
+	return out
+}
+
+// RememberDone: the deeds a person had done before her host started again (DoneDeeds, as Kept gave them), so that a
+// withdrawal after a restart takes back what it would have taken back before it (Pocket 193, 2026-12-19: "Cancel all
+// the timers." as a withdrawal, the timers set before a restart and still running, was declined "left"). Each
+// class's latest keptDeeds; what the link has done since it started stays after them.
+func (l *Link) RememberDone(ds []DoneDeed) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.did == nil {
+		l.did = map[string][]personDeed{}
+	}
+	before := map[string][]personDeed{}
+	for _, d := range ds {
+		if d.Plugin == "" || d.Class == "" || d.Deed == "" || strings.Contains(d.Class, " ") {
+			continue
+		}
+		k := d.Plugin + " " + d.Class
+		before[k] = append(before[k], personDeed{deed: d.Deed, back: d.Back})
+	}
+	for k, b := range before {
+		all := append(b, l.did[k]...)
+		if len(all) > keptDeeds {
+			all = all[len(all)-keptDeeds:]
+		}
+		l.did[k] = all
+	}
+}
+
 // keptDeeds: how many of a class's deeds a person may still take back, the latest (a class holds many things: her
 // statements are one class, and "I'm not Victor" is no reason "I'm not away" cannot follow).
 const keptDeeds = 16
@@ -299,6 +359,9 @@ type Link struct {
 	// Log takes each crossing as it happens (the host's own log). nil: they are kept in Journal (a test). With it
 	// nothing grows: the link runs as long as the home does, and Context and Notes keep their last 64.
 	Log func(Crossing)
+	// Kept, when set, hears what a withdrawal may take back each time that changes (DoneDeeds), for her host to keep
+	// across a restart and give back (RememberDone). Called inside the link's lock: keep it, nothing more.
+	Kept func([]DoneDeed)
 
 	Notes   []Note
 	Context []string // what she concluded besides acts: causes, warnings, what stands (for her voice and the log)
@@ -817,7 +880,10 @@ func (l *Link) didIt(tk *ticket) {
 	}
 	k := tk.Plugin + " " + tk.Class
 	if !person(tk.Role) {
-		delete(l.did, k)
+		if _, had := l.did[k]; had {
+			delete(l.did, k)
+			l.kept()
+		}
 		return
 	}
 	ds := l.did[k]
@@ -834,6 +900,14 @@ func (l *Link) didIt(tk *ticket) {
 		ds = ds[len(ds)-keptDeeds:]
 	}
 	l.did[k] = ds
+	l.kept()
+}
+
+// kept tells her host what a withdrawal may take back now (Link.Kept), inside the lock.
+func (l *Link) kept() {
+	if l.Kept != nil {
+		l.Kept(l.doneDeeds())
+	}
 }
 
 // toTakeBack: the deed on a plugin's class a withdrawal of deed takes back: the latest a person asked for, not taken

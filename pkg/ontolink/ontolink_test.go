@@ -908,3 +908,38 @@ func TestAnUnquotedRequestWaitsForTheirYes(t *testing.T) {
 		r.Done(c, Outcome{Status: "declined"})
 	}
 }
+
+// A timer set, her host started again, then "Cancel all the timers." as a withdrawal: the deeds a person had done,
+// kept by her host (Kept) and given back to the new link (RememberDone), let the withdrawal take back what it would
+// have before the restart (Pocket 193, 2026-12-19: declined "left", the timers still running). CONTROLS: a new link
+// given nothing declines it as before; a deed already taken back is not taken back again after the restart.
+func TestWhatAPersonHadDoneSurvivesARestart(t *testing.T) {
+	r := newRig(t)
+	var kept []DoneDeed
+	r.Kept = func(ds []DoneDeed) { kept = ds }
+	set, o, err := r.Ask("owner", "timers", "SET", Frame{"minutes": "10"})
+	r.control("a timer is set at the owner's request", err == nil && o.Status == "admitted")
+	r.Done(set, Outcome{Status: "sent"})
+	if len(kept) != 1 || kept[0].Deed != "begin" || kept[0].Class != "timer" || kept[0].Back {
+		t.Fatalf("her host was told %+v", kept)
+	}
+	end := Frame{"number": "1", "force": "withdrawal"}
+	fresh := newRig(t)
+	if _, o, _ := fresh.Ask("owner", "timers", "CANCEL", end); o.Status != "declined" || o.Reason != "left" {
+		t.Fatalf("CONTROL: a new link told nothing took a withdrawal back: %+v", o)
+	}
+	again := newRig(t)
+	again.RememberDone(kept)
+	back, o, err := again.Ask("owner", "timers", "CANCEL", end)
+	if err != nil || o.Status != "admitted" || o.Deed != "end" {
+		t.Fatalf("after a restart, the withdrawal of a timer set before it: %+v %v", o, err)
+	}
+	var after []DoneDeed
+	again.Kept = func(ds []DoneDeed) { after = ds }
+	again.Done(back, Outcome{Status: "sent"})
+	third := newRig(t)
+	third.RememberDone(after)
+	if _, o, _ := third.Ask("owner", "timers", "CANCEL", end); o.Status != "declined" {
+		t.Errorf("CONTROL: taken back before a restart, it was taken back again after it: %+v (kept %+v)", o, after)
+	}
+}
