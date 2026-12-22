@@ -1,6 +1,8 @@
 package metishome
 
 import (
+	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/metis-lang-dev/metis-runtime/internal/host"
@@ -124,4 +126,44 @@ func keys[V any](m map[string]V) []string {
 		out = append(out, k)
 	}
 	return out
+}
+
+// A domain's world names its packages, and the host serves them when the embedding names none (nina-split step 8b: a
+// product that leaves the package set to its domain). CONTROL: a world that names none serves none, and named
+// packages win over the world's.
+func TestTheHostServesTheDomainsPackagesByDefault(t *testing.T) {
+	root, metisc := fixtureRoot(t, nil)
+	withWidgetHost(t)
+	tools := func(o Options) []string {
+		t.Helper()
+		o.Root, o.Metisc, o.Records = root, metisc, "off"
+		s, err := Open(o)
+		if err != nil {
+			return []string{"error: " + err.Error()}
+		}
+		var out []string
+		for _, tl := range s.Tools() {
+			out = append(out, tl.Function.Name)
+		}
+		return out
+	}
+	withKind(t, host.WorldKind{Name: "stub", Packages: []string{fixturePackage}})
+	if got := DomainPackages(); !reflect.DeepEqual(got, []string{fixturePackage}) {
+		t.Errorf("the domain's packages %v, want the world's", got)
+	}
+	if got := tools(Options{}); !reflect.DeepEqual(got, []string{"home_" + fixturePackage}) {
+		t.Errorf("no packages named: the tools %v, want the world's widget", got)
+	}
+
+	// CONTROL: the embedding's packages win; a world with none serves none
+	if got := tools(Options{Packages: []string{fixtureDirector}}); slices.Contains(got, "home_"+fixturePackage) {
+		t.Errorf("CONTROL: the director named: the tools %v hold the world's widget", got)
+	}
+	withKind(t, host.WorldKind{})
+	if got := DomainPackages(); len(got) != 0 {
+		t.Errorf("CONTROL: no world, the domain's packages %v", got)
+	}
+	if got := tools(Options{}); slices.Contains(got, "home_"+fixturePackage) {
+		t.Errorf("CONTROL: no world, the tools %v hold the widget", got)
+	}
 }

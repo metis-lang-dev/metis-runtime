@@ -28,6 +28,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"slices"
 	"sync"
 	"time"
 
@@ -83,7 +84,7 @@ type Reasoning struct {
 
 type Options struct {
 	Root     string   // the home world: the catalog root and the workspace
-	Packages []string // the packages served (a domain's, as its world registered them; the product says which)
+	Packages []string // the packages served (default DomainPackages: the registered world's)
 	Metisc   string   // metis-lang's metisc, the linker (default $METISC, else the sibling checkout)
 	Records  string   // the agents' surprise records (default "catalog": each package's records/)
 	Seed     uint64   // default 1
@@ -162,8 +163,15 @@ type Service struct {
 // no rule took (it was missing here: the call waited out its context, and its failure was never told).
 var final = map[string]bool{"done": true, "refused": true, "failed": true, "expired": true, "cancelled": true}
 
+// DomainPackages are the packages of the domain whose world is registered (host.WorldKind's Packages): what Open
+// serves when Options names none. None without a world.
+func DomainPackages() []string { return slices.Clone(host.Kind().Packages) }
+
 // Open builds the packages' images (metisc --link) and starts the agents.
 func Open(o Options) (*Service, error) {
+	if len(o.Packages) == 0 {
+		o.Packages = DomainPackages()
+	}
 	if o.Records == "" {
 		o.Records = "catalog"
 	}

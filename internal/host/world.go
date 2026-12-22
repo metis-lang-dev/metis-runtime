@@ -30,6 +30,8 @@ type WorldKind struct {
 	// Handles: the world's words for its handles, by kind (order: the handles of a kind in the world's order;
 	// words: a handle's words, the first its name), for the tools' cards. ok false: the world has none at root.
 	Handles func(root string) (kinds []string, order, words map[string][]string, ok bool)
+	// Packages are the domain's packages: what the composition host serves when the embedding names none
+	Packages []string
 }
 
 var (
