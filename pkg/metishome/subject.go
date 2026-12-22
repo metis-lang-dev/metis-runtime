@@ -85,7 +85,7 @@ type subject struct {
 	carry Carrier
 
 	mu    sync.Mutex
-	sem   *host.HomeSem
+	sem   *host.Sem
 	open  *matter
 	heard []sw.Occurrence     // said by the world, waiting for their matter
 	lines []string            // the next tick's own arrivals (failed(A))
@@ -110,7 +110,7 @@ func newSubject(name string, spec SubjectSpec, carry Carrier) *subject {
 }
 
 // bind: the world, once it is known (the first tick or take); it says what happens from then on.
-func (s *subject) bind(sem *host.HomeSem) {
+func (s *subject) bind(sem *host.Sem) {
 	if s.sem != nil || sem == nil {
 		return
 	}
@@ -315,10 +315,8 @@ func (s *Service) Occurred(occurred []sw.Occurrence) {
 	if len(occurred) == 0 {
 		return
 	}
-	if w, err := s.proc.Shared().Home(); err == nil {
-		if sem, ok := w.Back.(*host.HomeSem); ok {
-			sem.Heard(occurred)
-		}
+	if sem := semOf(s.proc.Shared()); sem != nil {
+		sem.Heard(occurred)
 	}
 }
 

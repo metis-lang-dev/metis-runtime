@@ -936,6 +936,42 @@ func NewHomeWorld(m *HomeMap, back HomeBackend) *HomeWorld {
 	return w
 }
 
+// Backend: what the home is read through (the backend's name; "?" with none).
+func (w *HomeWorld) Backend() string {
+	if w.Back == nil {
+		return "?"
+	}
+	return w.Back.Name()
+}
+
+// SetComposed: the director routes a scene's wishes; the host fans nothing out.
+func (w *HomeWorld) SetComposed(on bool) { w.Composed = on }
+
+// Sem: the home's semantic world (nil: read by polling or simulated).
+func (w *HomeWorld) Sem() *Sem {
+	if hs, ok := w.Back.(*HomeSem); ok {
+		return hs.Sem
+	}
+	return nil
+}
+
+// homeKind is the home's kind of world, the runtime's own until nina-home registers its own (nina-split step 8b).
+var homeKind = WorldKind{
+	Name:  "home",
+	Open:  func(s *Shared) (World, error) { return s.Home() },
+	Files: func(root string) []string { return []string{HomeMapPath(root)} },
+	Handles: func(root string) ([]string, map[string][]string, map[string][]string, bool) {
+		m, err := LoadHomeMap(HomeMapPath(root))
+		if err != nil {
+			return nil, nil, nil, false
+		}
+		order, words := m.HandleWords()
+		return []string{"light", "unit", "tv", "irdev", "room"}, order, words, true
+	},
+}
+
+func init() { RegisterWorld(homeKind) }
+
 // HomeMapPath is the map's path: $METIS_HOME_MAP, else world/home.map.json under the catalog root.
 func HomeMapPath(root string) string {
 	if p := os.Getenv("METIS_HOME_MAP"); p != "" {

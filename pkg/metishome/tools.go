@@ -250,8 +250,10 @@ func knownWords(b []byte, root string) (map[string][]string, map[string]int) {
 	}
 	rank := yamlRank(hn)
 	if root != "" {
-		if m, err := host.LoadHomeMap(host.HomeMapPath(root)); err == nil { // the home's map names its devices (HandleWords)
-			known, rank = mapKnown(known, m)
+		if k := host.Kind(); k.Handles != nil { // the world names its devices (a home's map: its HandleWords)
+			if kinds, order, words, ok := k.Handles(root); ok {
+				known, rank = mapKnown(known, kinds, order, words)
+			}
 		}
 	}
 	return known, rank
@@ -307,13 +309,13 @@ func CardHandleOf(root, pkg, typ, word string) (string, bool) {
 }
 
 // orderLike keeps the names in the order the handles are written (map iteration over kinds is not).
-// mapKnown is known with the kinds the map binds (host.HomeMap.HandleWords) named by the map's first words instead,
-// and their rank in the map's order; the other kinds keep the card's words and rank after them.
-func mapKnown(known map[string][]string, m *host.HomeMap) (map[string][]string, map[string]int) {
-	order, words := m.HandleWords()
+// mapKnown is known with the KINDS the world binds (ORDER and WORDS: its handles' words, as a home's map's
+// HandleWords) named by the world's first words instead, and their rank in the world's order; the other kinds keep
+// the card's words and rank after them.
+func mapKnown(known map[string][]string, kinds []string, order, words map[string][]string) (map[string][]string, map[string]int) {
 	out, rank := map[string][]string{}, map[string]int{}
 	i := 0
-	for _, kind := range []string{"light", "unit", "tv", "irdev", "room"} {
+	for _, kind := range kinds {
 		if _, has := known[kind]; !has {
 			continue
 		}

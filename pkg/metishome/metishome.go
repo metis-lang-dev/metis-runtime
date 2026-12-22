@@ -201,13 +201,11 @@ func Open(o Options) (*Service, error) {
 	// the members' manifests join the world's board before the first beat (the build's): the join
 	// is part of the world's genesis, so a replay that joins first and then applies the log sees
 	// the same beats
-	if w, err := s.proc.Shared().Home(); err == nil {
-		if sem, ok := w.Back.(*host.HomeSem); ok {
-			sem.OwnClock = o.OwnClock
-			for _, n := range o.Packages {
-				if err := sem.Join(n, filepath.Join(o.Root, "domains", n, "domain.yaml")); err != nil {
-					return nil, fmt.Errorf("the packages' beliefs: %w", err)
-				}
+	if sem := semOf(s.proc.Shared()); sem != nil {
+		sem.OwnClock = o.OwnClock
+		for _, n := range o.Packages {
+			if err := sem.Join(n, filepath.Join(o.Root, "domains", n, "domain.yaml")); err != nil {
+				return nil, fmt.Errorf("the packages' beliefs: %w", err)
 			}
 		}
 	}
@@ -273,8 +271,8 @@ func (s *Service) openComposition() error {
 	if err != nil {
 		return fmt.Errorf("the home's composition: %w (build it: metisc build . in %s/domains)", err, s.o.Root)
 	}
-	if w, err := s.proc.Shared().Home(); err == nil {
-		w.Composed = true // the director routes a scene's wishes: the host fans nothing out
+	if w, err := s.proc.Shared().World(); err == nil {
+		w.SetComposed(true) // the director routes a scene's wishes: the host fans nothing out
 	}
 	ds, err := s.proc.BuildComposition(c, s.o.Seed, "live")
 	if err != nil {
@@ -318,12 +316,14 @@ func (s *Service) openComposition() error {
 	return nil
 }
 
-// Backend is how the home is read: semworld, ha (REST polling) or sim.
+// Backend is how the world is read: semworld, a domain's own (a home's: ha, REST polling; sim), "none" without a
+// world.
 func (s *Service) Backend() string {
-	if w, err := s.proc.Shared().Home(); err == nil && w.Back != nil {
-		return w.Back.Name()
+	w, err := s.proc.Shared().World()
+	if err != nil || w == nil {
+		return "none"
 	}
-	return "?"
+	return w.Backend()
 }
 
 // Tools are the packages' tools (one each).
@@ -422,12 +422,8 @@ func (s *Service) worldRelay(r map[string]any) {
 	if _, v, ok := strings.Cut(strings.TrimSuffix(binds, "]"), "="); ok {
 		value, _, _ = strings.Cut(v, ",")
 	}
-	w, err := s.proc.Shared().Home()
-	if err != nil {
-		return
-	}
-	sem, ok := w.Back.(*host.HomeSem)
-	if !ok {
+	sem := semOf(s.proc.Shared())
+	if sem == nil {
 		return
 	}
 	for _, m := range sem.Readers(port) {
@@ -438,12 +434,8 @@ func (s *Service) worldRelay(r map[string]any) {
 // Settle is one step of the semantic world's own clock (with OwnClock): its ports settled, read by every member at
 // its next beat. → false when the world is not the semantic world.
 func (s *Service) Settle() bool {
-	w, err := s.proc.Shared().Home()
-	if err != nil {
-		return false
-	}
-	sem, ok := w.Back.(*host.HomeSem)
-	if !ok {
+	sem := semOf(s.proc.Shared())
+	if sem == nil {
 		return false
 	}
 	s.mu.Lock()
@@ -456,7 +448,7 @@ func (s *Service) Settle() bool {
 func (s *Service) Beat() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if w, err := s.proc.Shared().Home(); err == nil && w != nil {
+	if w, err := s.proc.Shared().World(); err == nil && w != nil {
 		w.NextBeat()
 	}
 	if s.o.Gate != nil {
@@ -566,7 +558,11 @@ func (s *Service) watched() map[string]string {
 			}
 		}
 	}
-	add(host.HomeMapPath(s.o.Root))
+	if k := host.Kind(); k.Files != nil {
+		for _, p := range k.Files(s.o.Root) {
+			add(p)
+		}
+	}
 	return out
 }
 

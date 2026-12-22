@@ -62,12 +62,8 @@ func (x *hosted) Tick(counts map[string]int) ([]string, bool) {
 // Weights: the semantic world's ports priced for the package's beliefs (its manifest's beliefs: the home's mode
 // and mood), as the home's own hosts price theirs; without the semantic world, every port flat.
 func (x *hosted) Weights() map[string]rt.WeightFunc {
-	if x.env != nil && x.env.Shared != nil {
-		if w, err := x.env.Shared.Home(); err == nil {
-			if sem, ok := w.Back.(*host.HomeSem); ok {
-				return sem.Weights()
-			}
-		}
+	if sem := x.sem(); sem != nil {
+		return sem.Weights()
 	}
 	flat := map[string]rt.WeightFunc{}
 	for _, p := range []string{"mode", "mood"} {
@@ -80,15 +76,8 @@ func (x *hosted) Weights() map[string]rt.WeightFunc {
 // step 3), corrected against the program's counts as the home's own hosts correct theirs, so an agent's own host
 // needs to know nothing of the board.
 func (x *hosted) levels(counts map[string]int) []string {
-	if x.env == nil || x.env.Shared == nil {
-		return nil
-	}
-	w, err := x.env.Shared.Home()
-	if err != nil {
-		return nil
-	}
-	sem, ok := w.Back.(*host.HomeSem)
-	if !ok {
+	sem := x.sem()
+	if sem == nil {
 		return nil
 	}
 	la := sem.LevelAtoms(x.name)
@@ -111,15 +100,30 @@ func (x *hosted) levels(counts map[string]int) []string {
 
 // bind gives a host that reads the semantic world its world (a subject package's).
 func (x *hosted) bind() {
-	b, ok := x.h.(interface{ bind(*host.HomeSem) })
-	if !ok || x.env == nil || x.env.Shared == nil {
+	b, ok := x.h.(interface{ bind(*host.Sem) })
+	if !ok {
 		return
 	}
-	if w, err := x.env.Shared.Home(); err == nil {
-		if sem, ok := w.Back.(*host.HomeSem); ok {
-			b.bind(sem)
-		}
+	if sem := x.sem(); sem != nil {
+		b.bind(sem)
 	}
+}
+
+// sem is the process's semantic world (nil: no world, or one not read through the semantic world).
+func (x *hosted) sem() *host.Sem {
+	if x.env == nil || x.env.Shared == nil {
+		return nil
+	}
+	return semOf(x.env.Shared)
+}
+
+// semOf is SH's world's semantic world (nil: none).
+func semOf(sh *host.Shared) *host.Sem {
+	w, err := sh.World()
+	if err != nil || w == nil {
+		return nil
+	}
+	return w.Sem()
 }
 
 // Take: a host that takes a call's command before its tick (a subject package's: dagent.Taker); any other takes

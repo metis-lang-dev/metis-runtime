@@ -16,9 +16,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/metis-lang-dev/metis-runtime/pkg/catalog"
 	"github.com/metis-lang-dev/metis-runtime/internal/host"
 	"github.com/metis-lang-dev/metis-runtime/internal/rt"
+	"github.com/metis-lang-dev/metis-runtime/pkg/catalog"
 )
 
 // HostEntry is a domain's Go host and, for a domain with its own agent
@@ -53,6 +53,10 @@ var Hosts = map[string]HostEntry{
 		ExoEvents: true, FragCounts: "touched", Quiescence: "every", Beats: host.DefaultPairScript().Beats * 4, OwnDay: true,
 		Pair: []string{"kitchen", "kitchen_shared"}, PricedBy: "kitchen_shared"},
 }
+
+// Register puts a domain's host into Hosts under NAME: a product's own domain, from its init behind a blank import
+// (pkg/hostkit.Register). The last registration wins: a product's init runs after the runtime's.
+func Register(name string, e HostEntry) { Hosts[name] = e }
 
 // homeHost is a home package's host (metis-worlds `home`): a view of the
 // process's one home world, the map read from the catalog root.
