@@ -5,7 +5,7 @@ on:
   pull_request:
 
 env:
-  METIS_LANG_COMMIT: d108108a55064133c5500dc7ed259cdecccfc9bf   # a pred's marks and its argument types in the sidecar (X2, X3, s-bc9a6dee)
+  METIS_LANG_COMMIT: ff9f8af65408ac86c07d464e632c35f1d78cc15f   # as the products (nina-live, nina-home); the prune (spec 21 §11) the gate test reads
   # every sibling at a commit, as the plugins' CI pins them (no checkout follows a moving main)
   PIN_METISPY: 56a89ee897b2a78a5ad6dcf3e13c3f0566a4f558
   PIN_METIS_CATALOG: 22a418ba19344f999fa79ec2ccc92766f800ea0e
