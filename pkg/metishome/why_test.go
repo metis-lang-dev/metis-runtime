@@ -1,14 +1,8 @@
 package metishome
 
 import (
-	"github.com/metis-lang-dev/metis-runtime/pkg/homeworld"
-
-	"context"
 	"errors"
 	"fmt"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"reflect"
 	"sort"
 	"strings"
@@ -16,9 +10,6 @@ import (
 	"testing"
 	"time"
 
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
-
-	"github.com/metis-lang-dev/metis-runtime/internal/host"
 	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
 )
 
@@ -36,62 +27,17 @@ func refOf(r Reasoning) (whyRef, bool) {
 	return whyRef{run, int(seq), ev}, run != "" && ev != "" && seq > 0
 }
 
-// opened: the simulated home, with every reasoning's ref of the domain kept.
+// opened: the fixture (fixture_test.go), with every reasoning's ref of the domain kept.
 func opened(t *testing.T, o Options, domain string) (*Service, func() []whyRef) {
 	t.Helper()
-	return openedWith(t, o, domain, nil)
+	return openedWith(t, o, domain, nil, nil)
 }
 
-// openedWith: opened, prep given the home's root once its domains are built (a host binding file beside them).
-// beforeBuild, when set, changes the copied narratives before the composition is built (a test sets it and clears it)
-var beforeBuild func(root string)
-
-func openedWith(t *testing.T, o Options, domain string, prep func(root string)) (*Service, func() []whyRef) {
+// openedWith: opened, edit given the domains before they are built, prep after (a host binding file beside them).
+func openedWith(t *testing.T, o Options, domain string, edit, prep func(domains string)) (*Service, func() []whyRef) {
 	t.Helper()
-	t.Setenv("METIS_HOME_HA", "")
 	var mu sync.Mutex
 	var refs []whyRef
-	root := filepath.Join(t.TempDir(), "home") // a real copy, as gated() makes it; the composition's image built
-	if out, err := exec.Command("cp", "-rL", homeWorld(t), root).CombinedOutput(); err != nil {
-		t.Fatalf("%v: %s", err, out)
-	}
-	if o.Composed {
-		// the real layout: nina-narratives' devices as the domains, its ontology beside them (the director includes
-		// ../../ontology/ontology.llp), so the director's questions are ones its rules know
-		mc, nar := os.Getenv("METISC"), os.Getenv("WHY_NARRATIVES")
-		if mc == "" || nar == "" {
-			t.Skip("METISC and WHY_NARRATIVES (a nina-narratives checkout with devices/ and ontology/) are needed")
-		}
-		for _, x := range [][2]string{{"devices", "domains"}, {"ontology", "ontology"}} {
-			os.RemoveAll(filepath.Join(root, x[1]))
-			if out, err := exec.Command("cp", "-rL", filepath.Join(nar, x[0]), filepath.Join(root, x[1])).CombinedOutput(); err != nil {
-				t.Fatalf("%v: %s", err, out)
-			}
-		}
-		if beforeBuild != nil {
-			beforeBuild(root)
-		}
-		c := exec.Command(mc, "build", ".")
-		c.Dir = filepath.Join(root, "domains")
-		if out, err := c.CombinedOutput(); err != nil {
-			t.Fatalf("metisc build: %v: %s", err, out)
-		}
-	}
-	m, err := semhome.LoadMap(host.HomeMapPath(root))
-	if err != nil {
-		t.Fatal(err)
-	}
-	w := semhome.New(m, semhome.DefaultParams)
-	now := float64(time.Now().Unix())
-	for _, e := range []string{"fan.lab_supply_fan", "fan.lab_extract_fan", "switch.lab_heater", "switch.lab_winter"} {
-		if _, err := w.Apply(semhome.Event{At: now, Kind: "ha_state", HA: &semhome.HAState{EntityID: e, State: "off"}}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if prep != nil {
-		prep(root)
-	}
-	o.Root, o.Records, o.Sem, o.Device = root, "off", homeworld.Of(w), &fakeDevice{}
 	o.OnReasoning = func(r Reasoning) {
 		if r.Domain != domain {
 			return
@@ -102,10 +48,7 @@ func openedWith(t *testing.T, o Options, domain string, prep func(root string)) 
 			mu.Unlock()
 		}
 	}
-	s, err := Open(o)
-	if err != nil {
-		t.Fatal(err)
-	}
+	s, _ := openFixture(t, o, edit, prep)
 	return s, func() []whyRef {
 		mu.Lock()
 		defer mu.Unlock()
@@ -113,31 +56,29 @@ func openedWith(t *testing.T, o Options, domain string, prep func(root string)) 
 	}
 }
 
-func airOn(t *testing.T, s *Service) {
+func widgetOn(t *testing.T, s *Service) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	// done where the home has a lab unit, refused where it has none: either is a rule's row with a cone
-	if o := s.Call(ctx, "home_air", map[string]any{"intent": "ON", "device": "lab ventilation"}); o.Status != "done" && o.Status != "refused" {
-		t.Fatalf("the lab ventilation on: %+v", o)
+	// done the first time, refused once it is on: either is a rule's row with a cone
+	if o := switchOn(s, "", 10*time.Second); o.Status != "done" && o.Status != "refused" {
+		t.Fatalf("the first widget on: %+v", o)
 	}
 }
 
 // TestWhyChecksRunRowAndRule: a reply's ref names its run, row and rule; Why answers that one, and refuses another
 // run, a row not kept and another rule with their reasons. Two services opened within one second have two runs.
 func TestWhyChecksRunRowAndRule(t *testing.T) {
-	s, refs := opened(t, Options{Packages: []string{"air"}}, "air")
+	s, refs := opened(t, Options{}, fixturePackage)
 	defer beating(s)()
-	airOn(t, s)
+	widgetOn(t, s)
 	rs := refs()
 	if len(rs) == 0 {
-		t.Fatal("no air reasoning with a ref")
+		t.Fatal("no widget reasoning with a ref")
 	}
 	r := rs[len(rs)-1]
-	if r.Run != s.WhyRun("air") {
-		t.Fatalf("ref run %q, the shell's %q", r.Run, s.WhyRun("air"))
+	if r.Run != s.WhyRun(fixturePackage) {
+		t.Fatalf("ref run %q, the shell's %q", r.Run, s.WhyRun(fixturePackage))
 	}
-	c := s.Why("air", r.Run, r.Seq, r.Event, WhyStopRule{})
+	c := s.Why(fixturePackage, r.Run, r.Seq, r.Event, WhyStopRule{})
 	if c.Status != "ok" || len(c.Entries) == 0 || c.Entries[len(c.Entries)-1].Row != r.Seq {
 		t.Fatalf("the cone of %+v: %+v", r, c)
 	}
@@ -150,64 +91,64 @@ func TestWhyChecksRunRowAndRule(t *testing.T) {
 		{r.Run, r.Event + "_not", r.Seq, "not that rule"},
 		{r.Run, r.Event, r.Seq + 100000, "not kept"},
 	} {
-		if c := s.Why("air", x.run, x.row, x.rule, WhyStopRule{}); c.Status != x.want || len(c.Entries) != 0 {
+		if c := s.Why(fixturePackage, x.run, x.row, x.rule, WhyStopRule{}); c.Status != x.want || len(c.Entries) != 0 {
 			t.Fatalf("%+v: %+v", x, c)
 		}
 	}
-	s2, _ := opened(t, Options{Packages: []string{"air"}}, "air")
-	if s2.WhyRun("air") == s.WhyRun("air") || s2.WhyRun("air") == "" {
-		t.Fatalf("two runs share an id: %q", s.WhyRun("air"))
+	s2, _ := opened(t, Options{}, fixturePackage)
+	if s2.WhyRun(fixturePackage) == s.WhyRun(fixturePackage) || s2.WhyRun(fixturePackage) == "" {
+		t.Fatalf("two runs share an id: %q", s.WhyRun(fixturePackage))
 	}
-	if c := s2.Why("air", r.Run, r.Seq, r.Event, WhyStopRule{}); c.Status != "another run" {
+	if c := s2.Why(fixturePackage, r.Run, r.Seq, r.Event, WhyStopRule{}); c.Status != "another run" {
 		t.Fatalf("the other service answered: %+v", c)
 	}
 }
 
 // TestAReloadedPackageRefusesTheOldReference: a reload makes a new shell, whose rows are numbered from 1 again.
 func TestAReloadedPackageRefusesTheOldReference(t *testing.T) {
-	s, refs := opened(t, Options{Packages: []string{"air"}}, "air")
+	s, refs := opened(t, Options{}, fixturePackage)
 	stop := beating(s)
-	airOn(t, s)
+	widgetOn(t, s)
 	stop()
 	r := refs()[len(refs())-1]
-	before := s.WhyRun("air")
-	s.Reload([]string{"air"}, "test")
-	if s.WhyRun("air") == before {
+	before := s.WhyRun(fixturePackage)
+	s.Reload([]string{fixturePackage}, "test")
+	if s.WhyRun(fixturePackage) == before {
 		t.Fatalf("the reload kept the run %q", before)
 	}
-	if c := s.Why("air", r.Run, r.Seq, r.Event, WhyStopRule{}); c.Status != "another run" {
+	if c := s.Why(fixturePackage, r.Run, r.Seq, r.Event, WhyStopRule{}); c.Status != "another run" {
 		t.Fatalf("the old reference: %+v", c)
 	}
 }
 
-// TestDirectorQuestionsLeaveOtherConesAlone: questions to the composed home's director (Tick.Question), answered
-// and put back between beats, change no cone of a row before them.
+// TestDirectorQuestionsLeaveOtherConesAlone: questions to the composition's director (Tick.Question), answered
+// and put back between beats, change no cone of a widget's row before them.
 func TestDirectorQuestionsLeaveOtherConesAlone(t *testing.T) {
-	s, refs := opened(t, Options{Composed: true}, "air")
+	s, refs := opened(t, Options{Composed: true}, fixturePackage)
 	stop := beating(s)
-	airOn(t, s)
+	widgetOn(t, s)
 	stop()
 	rs := refs()
 	if len(rs) == 0 {
-		t.Fatal("no air reasoning")
+		t.Fatal("no widget reasoning")
 	}
 	r := rs[len(rs)-1]
-	before := s.Why("air", r.Run, r.Seq, r.Event, WhyStopRule{})
+	before := s.Why(fixturePackage, r.Run, r.Seq, r.Event, WhyStopRule{})
 	if before.Status != "ok" {
 		t.Fatalf("%+v", before)
 	}
 	owns, keep := func(string) bool { return true }, func(string) bool { return false }
-	left, err := s.Question(owns, keep, "asker(owner)", "asked(begin,airing)")
-	if err != nil || !contains(left, "go(begin,airing)") {
-		t.Fatalf("the owner asks to begin airing: %v, err %v (want go(begin,airing))", left, err)
+	left, err := s.Question(owns, keep, "by(member)", "request(start,alpha)")
+	if err != nil || !contains(left, "granted(start,alpha)") {
+		t.Fatalf("a member asks to start alpha: %v, err %v (want granted(start,alpha))", left, err)
 	}
 	s.Beat()
-	left2, err := s.Question(owns, keep, "asker(guest)", "asked(open,lock)")
-	if err != nil || !contains(left2, "turned_away(open,lock)") || contains(left2, "asked(open,lock)") {
-		t.Fatalf("a guest asks to open the lock: %v, err %v (want turned_away(open,lock), and nothing unanswered)", left2, err)
+	left2, err := s.Question(owns, keep, "by(stranger)", "request(stop,beta)")
+	if err != nil || !contains(left2, "denied(stop,beta)") || contains(left2, "request(stop,beta)") {
+		t.Fatalf("a stranger asks to stop beta: %v, err %v (want denied(stop,beta), and nothing unanswered)", left2, err)
 	}
 	s.Beat()
-	after := s.Why("air", r.Run, r.Seq, r.Event, WhyStopRule{})
+	after := s.Why(fixturePackage, r.Run, r.Seq, r.Event, WhyStopRule{})
 	if !reflect.DeepEqual(after, before) {
 		t.Fatalf("the questions changed the cone:\n before %+v\n after  %+v", before, after)
 	}
@@ -216,10 +157,10 @@ func TestDirectorQuestionsLeaveOtherConesAlone(t *testing.T) {
 
 // TestWhyWhileItBeats: Why and beats at once (run with -race).
 func TestWhyWhileItBeats(t *testing.T) {
-	s, refs := opened(t, Options{Packages: []string{"air"}}, "air")
+	s, refs := opened(t, Options{}, fixturePackage)
 	stop := beating(s)
 	defer stop()
-	airOn(t, s)
+	widgetOn(t, s)
 	r := refs()[len(refs())-1]
 	var wg sync.WaitGroup
 	for g := 0; g < 4; g++ {
@@ -227,7 +168,7 @@ func TestWhyWhileItBeats(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			for i := 0; i < 200; i++ {
-				if c := s.Why("air", r.Run, r.Seq, r.Event, WhyStopRule{Kind: WhyRepeat}); c.Status != "ok" {
+				if c := s.Why(fixturePackage, r.Run, r.Seq, r.Event, WhyStopRule{Kind: WhyRepeat}); c.Status != "ok" {
 					t.Errorf("%+v", c)
 					return
 				}
@@ -248,14 +189,14 @@ func contains(xs []string, x string) bool {
 
 // TestAPutBackQuestionIsNoMaker: a question whose beat routed is taken back whole, so it made nothing. In the
 // director's OWN cones (a question changes no other shell), what it made is no later row's maker, and what it used up
-// and got back has the makers it had. To make its beat route, with no rule changed, next_up is said not to be the
-// asker's. The control is the same evening without that question.
+// and got back has the makers it had. To make its beat route, with no rule changed, hint is said not to be the
+// asker's (follow_on then makes an atom of the director's own). The control is the same run without that question.
 func TestAPutBackQuestionIsNoMaker(t *testing.T) {
 	cones := func(put bool) (out map[string][]string) {
-		s, _ := opened(t, Options{Composed: true}, "air")
+		s, _ := opened(t, Options{Composed: true}, fixturePackage)
 		name := s.tick.Dir.Name
 		sh := dagent.ServedAgent(s.srv, name).Sh
-		keep := func(x string) bool { return strings.HasPrefix(x, "going(") }
+		keep := func(x string) bool { return strings.HasPrefix(x, "running(") }
 		all := func(string) bool { return true }
 		ask := func(owns func(string) bool, want error, atoms ...string) {
 			t.Helper()
@@ -263,19 +204,19 @@ func TestAPutBackQuestionIsNoMaker(t *testing.T) {
 				t.Fatalf("%v: %v, want %v", atoms, err, want)
 			}
 		}
-		ask(all, nil, "noted(begin,music)")
-		ask(all, nil, "noted(begin,cooking)")
+		ask(all, nil, "mark(began,alpha)")
+		ask(all, nil, "mark(began,beta)")
 		if put {
 			n := len(sh.Rows)
-			ask(func(x string) bool { return !strings.HasPrefix(x, "next_up(") }, ErrDirectorBusy, "noted(begin,music)", "noted(end,cooking)")
-			if len(sh.Rows) < n+5 || sh.Counts.N["going(music)"] != 1 || sh.Counts.N["going(cooking)"] != 1 {
+			ask(func(x string) bool { return !strings.HasPrefix(x, "hint(") }, ErrDirectorBusy, "mark(began,alpha)", "mark(ended,beta)")
+			if len(sh.Rows) < n+5 || sh.Counts.N["running(alpha)"] != 1 || sh.Counts.N["running(beta)"] != 1 {
 				t.Fatalf("the question did not run and go back: %d rows, %v", len(sh.Rows)-n, sh.Counts.Map())
 			}
 		}
 		out = map[string][]string{}
-		for _, k := range []string{"music", "cooking"} {
+		for _, k := range []string{"alpha", "beta"} {
 			n := len(sh.Rows)
-			ask(all, nil, "noted(end,"+k+")")
+			ask(all, nil, "mark(ended,"+k+")")
 			for i := n; i < len(sh.Rows); i++ {
 				ev := sh.Rows[i].Ev.Name
 				if sh.Rows[i].Kind == "exo" || !strings.HasPrefix(ev, "see_end") {
@@ -299,29 +240,30 @@ func TestAPutBackQuestionIsNoMaker(t *testing.T) {
 		return out
 	}
 	want, got := cones(false), cones(true)
-	for _, k := range []string{"music", "cooking"} {
+	for _, k := range []string{"alpha", "beta"} {
 		if len(want[k]) == 0 || !reflect.DeepEqual(got[k], want[k]) {
-			t.Errorf("the end of the %s:\n  with the question put back %q\n  without it                 %q", k, got[k], want[k])
+			t.Errorf("the end of %s:\n  with the question put back %q\n  without it                 %q", k, got[k], want[k])
 		}
 	}
+	t.Logf("the cones: %q", want)
 }
 
 // What the director holds is read without changing it: the same list twice, and a question in between (answered and
-// taken away again) leaves it the same. CONTROL: a home that is no composition has no director to read.
+// taken away again) leaves it the same. CONTROL: a service that is no composition has no director to read.
 func TestDirectorHoldsIsARead(t *testing.T) {
-	s, _ := opened(t, Options{Composed: true}, "air")
+	s, _ := opened(t, Options{Composed: true}, fixturePackage)
 	before := s.DirectorHolds()
 	if len(before) == 0 {
 		t.Fatal("the director holds nothing")
 	}
 	all, none := func(string) bool { return true }, func(string) bool { return false }
-	if _, err := s.Question(all, none, "asker(owner)", "asked(begin,airing)"); err != nil {
+	if _, err := s.Question(all, none, "by(member)", "request(start,alpha)"); err != nil {
 		t.Fatal(err)
 	}
 	if after := s.DirectorHolds(); !reflect.DeepEqual(after, before) {
 		t.Errorf("changed by reading or a question:\n before %v\n after  %v", before, after)
 	}
-	plain, _ := opened(t, Options{}, "air")
+	plain, _ := opened(t, Options{}, fixturePackage)
 	if h := plain.DirectorHolds(); h != nil {
 		t.Errorf("CONTROL: no composition, yet %v", h)
 	}

@@ -58,31 +58,6 @@ var Hosts = map[string]HostEntry{
 // (pkg/hostkit.Register). The last registration wins: a product's init runs after the runtime's.
 func Register(name string, e HostEntry) { Hosts[name] = e }
 
-// homeHost is a home package's host (metis-worlds `home`): a view of the
-// process's one home world, the map read from the catalog root.
-func homeHost(pkg string) HostEntry {
-	return HostEntry{
-		New: func(env *host.MemEnv) rt.Host {
-			sh := env.Shared
-			if sh == nil {
-				sh = &host.Shared{}
-			}
-			w, err := sh.Home()
-			if err != nil {
-				panic(fmt.Sprintf("home host %s: %v", pkg, err))
-			}
-			return host.NewHomeView(pkg, w)
-		},
-		Tables: host.HomeTables(pkg), PluginSpec: "../../world/home_host.py:" + pkg, OwnDay: true,
-	}
-}
-
-func init() {
-	for _, p := range host.HomePackages {
-		Hosts[p] = homeHost(p)
-	}
-}
-
 // Process builds and rebuilds the agents of one process.
 type Process struct {
 	Root     string // the metis-catalog checkout

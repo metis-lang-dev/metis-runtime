@@ -1,6 +1,0 @@
-% The home's devices in a director's composition: the closed loop's package (sitl/homeloop/home_devices.llp: no
-% device, no room in it) with what the composition asks of its members. The same file for every home.
-catalog home 1.
-include "home_devices.llp".
-include "../shared/named_capacity.llp".
-include "../iface/named.llp".

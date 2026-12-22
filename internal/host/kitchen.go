@@ -102,60 +102,27 @@ type SharedEnv interface {
 type MemEnv struct {
 	mu  sync.Mutex
 	env *PairEnv
-	// Shared is what a process's hosts share beyond the kitchen pair (the
-	// home's one world for its five views), kept across a reload: the
-	// Process carries it from build to build.
+	// Shared is what a process's hosts share beyond the kitchen pair (a
+	// domain's one world for its packages' views), kept across a reload:
+	// the Process carries it from build to build.
 	Shared *Shared
 }
 
 // Shared is a process's state its hosts share: the catalog root, and the
-// home world once a home view asks for it.
+// domain's one world once it is asked for (World).
 type Shared struct {
 	Root string
-	// Sem: the semantic world the home is read through (metis-home sets it before the build; nil: the
-	// backend from the environment, Home Assistant's REST polling or the simulation)
+	// Sem: the semantic world the domain is read through (the embedding sets it before the build; nil: the
+	// domain's own way, as its world kind opens it)
 	Sem SemWorld
 	// Apply and Device, with Sem: an embedding's event log (every change to the world an event it
-	// logs and applies) and its own way to the devices (nil: Home Assistant's REST calls from the
-	// environment)
+	// logs and applies) and its own way to the devices (nil: the domain's own)
 	Apply  func(sw.Event) (sw.Out, error)
 	Device Device
 	// Now: with Sem, the embedding's clock (seconds) for the world's own events (nil: the machine's, host.Now)
 	Now   func() float64
 	mu    sync.Mutex
-	home  *HomeWorld
 	world World
-}
-
-// Home is the process's home world, made on first use from the map under Root.
-func (s *Shared) Home() (*HomeWorld, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.home == nil {
-		m, err := LoadHomeMap(HomeMapPath(s.Root))
-		if err != nil {
-			return nil, err
-		}
-		var back HomeBackend
-		if s.Sem != nil {
-			dev := s.Device
-			if dev == nil {
-				if ha, ok := HomeBackendFromEnv(m).(*HomeHA); ok {
-					dev = ha
-				}
-			}
-			if dev != nil {
-				sem := NewHomeSem(m, s.Sem, dev)
-				sem.Apply = s.Apply
-				if s.Now != nil {
-					sem.Now = s.Now
-				}
-				back = sem
-			}
-		}
-		s.home = NewHomeWorld(m, back)
-	}
-	return s.home, nil
 }
 
 // NewMemEnv shares one fresh kitchen.

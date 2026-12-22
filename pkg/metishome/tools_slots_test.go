@@ -1,6 +1,7 @@
 package metishome
 
 import (
+	"github.com/metis-lang-dev/metis-runtime/internal/host"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -45,9 +46,9 @@ func TestEachSlotGetsItsOwnNamesAndGuidance(t *testing.T) {
 	}
 }
 
-// A kind the home's map has none of: the slot says there is none, so her voice passes the words and the rules refuse
-// (plagiator, 2026-12-09: an office with no home provider answered "which light? there are a few here").
-// CONTROL: the card's own names without a map.
+// A kind the world has none of: the slot says there is none, so the voice passes the words and the rules refuse
+// (plagiator, 2026-12-09: an office with no provider of the kind answered "which light? there are a few here").
+// CONTROL: the card's own names without a world.
 func TestASlotOfAKindTheMapHasNoneOfSaysSo(t *testing.T) {
 	desc := func(slot string) string {
 		tl, err := ToolFor("testdata/tools", "lights")
@@ -59,15 +60,11 @@ func TestASlotOfAKindTheMapHasNoneOfSaysSo(t *testing.T) {
 		d, _ := s["description"].(string)
 		return d
 	}
-	t.Setenv("METIS_HOME_MAP", filepath.Join(t.TempDir(), "none.json"))
+	withKind(t, host.WorldKind{})
 	if d := desc("device"); !strings.Contains(d, "'living room light'") {
-		t.Fatalf("CONTROL: no map, the card's names: %q", d)
+		t.Fatalf("CONTROL: no world, the card's names: %q", d)
 	}
-	p := filepath.Join(t.TempDir(), "home.map.json")
-	if err := os.WriteFile(p, []byte(`{"rooms": {}, "lights": {}}`), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("METIS_HOME_MAP", p)
+	withKind(t, noneOfAKind)
 	if d := desc("device"); !strings.Contains(d, "no device the rules know of") || strings.Contains(d, "living room") {
 		t.Errorf("device: %q", d)
 	}
@@ -105,10 +102,10 @@ func TestToolForDirReadsAPackageWhereItIs(t *testing.T) {
 }
 
 // A card's handles of a type, as its tool names them to the model, for a host that tells the person what there is
-// (adhoc-to-rules H2: "which mood: calm, cozy, ...?"). In the card's order; the home's map's words for the kinds it
+// (adhoc-to-rules H2: "which mood: calm, cozy, ...?"). In the card's order; the world's words for the kinds it
 // binds. CONTROL: a type the card has none of, and a package that is not there, give none.
 func TestACardsHandlesOfAType(t *testing.T) {
-	t.Setenv("METIS_HOME_MAP", filepath.Join(t.TempDir(), "none.json"))
+	withKind(t, host.WorldKind{})
 	if got := CardHandles("testdata/tools", "glow", "offer"); !reflect.DeepEqual(got,
 		[]string{"warm", "amber", "sunset", "ember", "white", "daylight", "cool"}) {
 		t.Errorf("glow's offers: %q", got)
@@ -116,13 +113,9 @@ func TestACardsHandlesOfAType(t *testing.T) {
 	if got := CardHandles("testdata/tools", "lights", "room"); !reflect.DeepEqual(got, []string{"bedroom", "living room", "kitchen"}) {
 		t.Errorf("the rooms: %q", got)
 	}
-	p := filepath.Join(t.TempDir(), "home.map.json")
-	if err := os.WriteFile(p, []byte(`{"rooms": {}, "lights": {}}`), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("METIS_HOME_MAP", p)
+	withKind(t, noneOfAKind)
 	if got := CardHandles("testdata/tools", "lights", "light"); len(got) != 0 {
-		t.Errorf("a map with no lights: %q", got)
+		t.Errorf("a world with no lights: %q", got)
 	}
 	if got := CardHandles("testdata/tools", "glow", "room"); got != nil && len(got) != 0 {
 		t.Errorf("CONTROL: glow has no rooms: %q", got)
@@ -131,3 +124,8 @@ func TestACardsHandlesOfAType(t *testing.T) {
 		t.Errorf("CONTROL: no package: %q", got)
 	}
 }
+
+// noneOfAKind is a world that binds the kinds light and room and has none of either (its handles' words).
+var noneOfAKind = host.WorldKind{Name: "stub", Handles: func(string) ([]string, map[string][]string, map[string][]string, bool) {
+	return []string{"light", "room"}, map[string][]string{"light": {}, "room": {}}, map[string][]string{}, true
+}}

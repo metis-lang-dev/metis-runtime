@@ -26,10 +26,6 @@ import (
 // goldenPackages: the packages with goldens the Go agent serves.
 var goldenPackages = []string{"dog", "plant"}
 
-// homeGoldenPackages: the home world's packages (metis-worlds `home`; $METIS_HOME_WORLD, else the
-// sibling metis-worlds checkout's home/), held to their goldens the same way.
-var homeGoldenPackages = []string{"lights", "air", "scenes", "comfort"}
-
 // goldenHost is the golden's word for a runtime's plugin spec (metis.domain.day HOST).
 const goldenHost = "<host>"
 
@@ -100,32 +96,6 @@ func TestTheGoAgentServesThePackagesGoldens(t *testing.T) {
 	}
 }
 
-// homeWorldDir is the home world (metis-worlds `home`): $METIS_HOME_WORLD, else the sibling checkouts'.
-func homeWorldDir(t *testing.T) string {
-	for _, d := range []string{os.Getenv("METIS_HOME_WORLD"), "../../../../nina-live/catalog", "../../../metis-worlds-home/home", "../../../metis-worlds/home"} {
-		if d == "" {
-			continue
-		}
-		if abs, err := filepath.Abs(d); err == nil {
-			if _, err := os.Stat(filepath.Join(abs, "world", "home.map.json")); err == nil {
-				return abs
-			}
-		}
-	}
-	t.Skip("no metis-worlds home world (METIS_HOME_WORLD)")
-	return ""
-}
-
-// TestTheGoAgentServesTheHomeGoldens: the home world's packages, each on its own process (a fresh
-// world, as metis.catalog golden runs each), on the simulated home.
-func TestTheGoAgentServesTheHomeGoldens(t *testing.T) {
-	t.Setenv("METIS_HOME_HA", "")
-	root := homeWorldDir(t)
-	for _, d := range homeGoldenPackages {
-		t.Run(d, func(t *testing.T) { servesGolden(t, root, d) })
-	}
-}
-
 func servesGolden(t *testing.T, root, d string) {
 	python := venvPython(t)
 	{
@@ -190,13 +160,6 @@ func servesGolden(t *testing.T, root, d string) {
 func TestTheMapperIsThePackages(t *testing.T) {
 	for _, d := range goldenPackages {
 		mapperGolden(t, catalogDir(t), d)
-	}
-}
-
-func TestTheMapperIsTheHomePackages(t *testing.T) {
-	root := homeWorldDir(t)
-	for _, d := range homeGoldenPackages {
-		mapperGolden(t, root, d)
 	}
 }
 

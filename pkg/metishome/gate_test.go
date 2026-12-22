@@ -1,19 +1,12 @@
 package metishome
 
 import (
-	"github.com/metis-lang-dev/metis-runtime/pkg/homeworld"
-
 	"context"
 	"errors"
-	"os/exec"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/metis-lang-dev/metis-runtime/internal/host"
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 )
 
 type fakeGate struct {
@@ -47,46 +40,17 @@ func (g *fakeGate) ends() []string {
 	return append([]string(nil), g.ended...)
 }
 
-// gated: the air package on the semantic world (its units off), with the gate and a device that counts.
+// gated: the fixture's widget package on its own host (fixture_test.go), with the gate and a device that counts.
 func gated(t *testing.T, g Gate) (*Service, *fakeDevice, func() []string) {
 	t.Helper()
-	t.Setenv("METIS_HOME_HA", "")
-	root := filepath.Join(t.TempDir(), "home") // the packages are links to their plugins' repositories: a real copy
-	if out, err := exec.Command("cp", "-rL", homeWorld(t), root).CombinedOutput(); err != nil {
-		t.Fatalf("%v: %s", err, out)
-	}
-	m, err := semhome.LoadMap(host.HomeMapPath(root))
-	if err != nil {
-		t.Fatal(err)
-	}
-	w := semhome.New(m, semhome.DefaultParams)
-	now := float64(time.Now().Unix())
-	for _, e := range []string{"fan.lab_supply_fan", "fan.lab_extract_fan", "switch.lab_heater", "switch.lab_winter"} {
-		if _, err := w.Apply(semhome.Event{At: now, Kind: "ha_state", HA: &semhome.HAState{EntityID: e, State: "off"}}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	dev := &fakeDevice{}
 	var mu sync.Mutex
 	var said []string
-	s, err := Open(Options{Root: root, Packages: []string{"air"}, Records: "off", Sem: homeworld.Of(w), Device: dev, Gate: g,
-		OnReasoning: func(r Reasoning) { mu.Lock(); said = append(said, r.Line); mu.Unlock() }})
-	if err != nil {
-		t.Fatal(err)
-	}
+	s, dev := openFixture(t, Options{Gate: g,
+		OnReasoning: func(r Reasoning) { mu.Lock(); said = append(said, r.Line); mu.Unlock() }}, nil, nil)
 	return s, dev, func() []string { mu.Lock(); defer mu.Unlock(); return append([]string(nil), said...) }
 }
 
-func (f *fakeDevice) count() int { f.mu.Lock(); defer f.mu.Unlock(); return len(f.done) }
-
-func on(s *Service, role string, wait time.Duration) Outcome {
-	ctx, cancel := context.WithTimeout(context.Background(), wait)
-	defer cancel()
-	if role != "" {
-		ctx = WithRole(ctx, role)
-	}
-	return s.Call(ctx, "home_air", map[string]any{"intent": "ON", "device": "lab ventilation"})
-}
+func on(s *Service, role string, wait time.Duration) Outcome { return switchOn(s, role, wait) }
 
 func pass(Request) (Verdict, error) { return Verdict{OK: true, Token: "tok"}, nil }
 
@@ -107,7 +71,7 @@ func TestAGateThatPassesChangesNothing(t *testing.T) {
 		t.Errorf("on: %+v and %d commands, off: %+v and %d", o, dev.count(), off, n)
 	}
 	q := g.asked[0]
-	if len(g.asked) != 1 || q.Role != "owner" || q.Domain != "air" || q.Verb != "ON" || q.Args["device"] != "lab ventilation" {
+	if len(g.asked) != 1 || q.Role != "owner" || q.Domain != fixturePackage || q.Verb != "ON" || q.Args["device"] != "first widget" {
 		t.Errorf("the gate was asked %+v", g.asked)
 	}
 	if e := g.ends(); len(e) != 1 || e[0] != q.ID+" tok done" {
@@ -187,7 +151,7 @@ func TestAGateThatCannotBeToldUndoesNothing(t *testing.T) {
 }
 
 func TestTheGateAndRouteIntentsAreNotBothOn(t *testing.T) {
-	if _, err := Open(Options{Root: homeWorld(t), Gate: &fakeGate{ask: pass}, RouteIntents: true}); err == nil || !strings.Contains(err.Error(), "two directors") {
+	if _, err := Open(Options{Root: t.TempDir(), Gate: &fakeGate{ask: pass}, RouteIntents: true}); err == nil || !strings.Contains(err.Error(), "two directors") {
 		t.Errorf("both on: %v", err)
 	}
 }
@@ -305,7 +269,7 @@ func TestADirectorThatStaysBusyEndsTheRequestAsBusy(t *testing.T) {
 	if dev.count() != 0 || len(g.ends()) != 0 || len(s.waiting) != 0 || len(s.pending) != 0 || len(s.passed) != 0 {
 		t.Errorf("%d commands, told %q, %d waiting, %d pending, %d passed", dev.count(), g.ends(), len(s.waiting), len(s.pending), len(s.passed))
 	}
-	if l := said(); len(l) != 1 || !strings.HasPrefix(l[0], "air busy: ") {
+	if l := said(); len(l) != 1 || !strings.HasPrefix(l[0], fixturePackage+" busy: ") {
 		t.Errorf("said %q", l)
 	}
 }
@@ -386,13 +350,13 @@ func yes(s *Service, id, role string) Outcome {
 func TestAYesReleasesExactlyWhatWasAsked(t *testing.T) {
 	g, s, dev := doubting(t, time.Minute)
 	defer beating(s)()
-	args := map[string]any{"intent": "ON", "device": "lab ventilation"}
-	if o := s.Call(WithRole(context.Background(), "owner"), "home_air", args); o.Status != "doubted" || dev.count() != 0 {
+	args := map[string]any{"intent": "ON", "device": "first widget"}
+	if o := s.Call(WithRole(context.Background(), "owner"), fixturePackage, args); o.Status != "doubted" || dev.count() != 0 {
 		t.Fatalf("%+v, %d commands", o, dev.count())
 	}
 	args["device"] = "another"
 	ds := s.Doubts()
-	if len(ds) != 1 || ds[0].Verb != "ON" || ds[0].Args["device"] != "lab ventilation" {
+	if len(ds) != 1 || ds[0].Verb != "ON" || ds[0].Args["device"] != "first widget" {
 		t.Fatalf("doubts: %+v", ds)
 	}
 	ds[0].Args["device"] = "a third"
@@ -402,7 +366,7 @@ func TestAYesReleasesExactlyWhatWasAsked(t *testing.T) {
 	if o := yes(s, ds[0].ID, "owner"); o.Status != "done" || dev.count() == 0 {
 		t.Fatalf("the yes: %+v, %d commands", o, dev.count())
 	}
-	if len(g.said) != 1 || g.said[0].Args["device"] != "lab ventilation" {
+	if len(g.said) != 1 || g.said[0].Args["device"] != "first widget" {
 		t.Errorf("released %+v", g.said)
 	}
 	if e := g.ends(); len(e) != 1 || e[0] != ds[0].ID+" tok done" {
@@ -441,7 +405,7 @@ func TestAYesThatIsLateOrNotAllowedSendsNothing(t *testing.T) {
 	}
 }
 
-// The gate hears which rule ended the request and the device it chose, done or refused; at Ask there is no rule yet.
+// The gate hears which rule ended the request and the widget it chose, done or refused; at Ask there is no rule yet.
 func TestTheGateHearsTheRuleAndWhatItChose(t *testing.T) {
 	g := &fakeGate{ask: pass}
 	s, dev, _ := gated(t, g)
@@ -453,11 +417,11 @@ func TestTheGateHearsTheRuleAndWhatItChose(t *testing.T) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	t.Logf("rules: %q", g.rules)
-	if len(g.rules) != 2 || !strings.Contains(g.rules[0], "[U=u") || !strings.Contains(g.rules[1], "[U=u") || g.rules[0] == g.rules[1] {
+	if len(g.rules) != 2 || !strings.Contains(g.rules[0], "[W=w1") || !strings.Contains(g.rules[1], "[W=w1") || g.rules[0] == g.rules[1] {
 		t.Errorf("rules: %q", g.rules)
 	}
 	if a, b := strings.SplitN(g.rules[0], "[", 2), strings.SplitN(g.rules[1], "[", 2); len(a) == 2 && len(b) == 2 && a[1] != b[1] {
-		t.Errorf("one unit, two bindings: %q", g.rules)
+		t.Errorf("one widget, two bindings: %q", g.rules)
 	}
 	for _, q := range g.asked {
 		if q.Rule != "" {
@@ -466,23 +430,17 @@ func TestTheGateHearsTheRuleAndWhatItChose(t *testing.T) {
 	}
 }
 
-// A home asked to make its gate never opens without it.
-func TestAHomeThatCannotMakeItsGateDoesNotOpen(t *testing.T) {
-	t.Setenv("METIS_HOME_HA", "")
-	root := filepath.Join(t.TempDir(), "home")
-	if out, err := exec.Command("cp", "-rL", homeWorld(t), root).CombinedOutput(); err != nil {
-		t.Fatalf("%v: %s", err, out)
-	}
+// A service asked to make its gate never opens without it: not without a director (the widget package alone is no
+// composition), and not with a gate given as well.
+func TestAServiceThatCannotMakeItsGateDoesNotOpen(t *testing.T) {
+	root, metisc := fixtureRoot(t, nil)
+	withWidgetHost(t)
 	open := func(o Options) (*Service, error) {
-		m, err := semhome.LoadMap(host.HomeMapPath(root))
-		if err != nil {
-			t.Fatal(err)
-		}
-		o.Root, o.Packages, o.Records, o.Sem, o.Device = root, []string{"air"}, "off", homeworld.Of(semhome.New(m, semhome.DefaultParams)), &fakeDevice{}
+		o.Root, o.Metisc, o.Packages, o.Records, o.Sem, o.Device = root, metisc, []string{fixturePackage}, "off", newStubSem(), &fakeDevice{}
 		return Open(o)
 	}
 	if s, err := open(Options{}); err != nil || s == nil {
-		t.Fatalf("CONTROL: the same home with no gate: %v", err)
+		t.Fatalf("CONTROL: the same packages with no gate: %v", err)
 	}
 	made := false
 	of := func(DirectorImage) (DirectorGate, error) { made = true; return nil, nil }

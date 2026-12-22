@@ -33,7 +33,7 @@ import (
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 )
 
-// Carrier carries one of the world's orders to its provider (a plugin's nina_home_do, Home Assistant's action):
+// Carrier carries one of the world's orders to its provider (a plugin's, a device service's):
 // the order as the world gave it (its entity, its source, the act, and for a set what and the value). An error:
 // the provider was not reached, or refused it.
 type Carrier interface {

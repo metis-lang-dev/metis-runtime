@@ -2,7 +2,7 @@ package workspace
 
 // The workspace's surprise writer in Go: what metispy's Workspace.drop_surprise writes
 // (metis/catalog/workspace.py, format metis-workspace/1), byte for byte but for the id's
-// random hex and the ts, so metis-home needs no Python:
+// random hex and the ts, so the Go runtime needs no Python:
 //
 //	.metis/                         made first; a git checkout's .gitignore gets "/.metis/"
 //	.metis/surprises/<id>.json      json.dumps(rec, indent=1) + "\n", written whole (temp + rename)
@@ -11,7 +11,7 @@ package workspace
 // id YYYYMMDDTHHMMSS-<6 hex> (local time; monotonic within the process), ts ISO 8601 local
 // with microseconds and the offset. The record's keys: its own in order (id, ts and status
 // dropped), then id, ts, who (when it had none), status "open". A record with a trace
-// window (whose drop keeps the window: Workspace._keep_for) is refused: metis-home's
+// window (whose drop keeps the window: Workspace._keep_for) is refused: the Go runtime's
 // surprises have no trace.
 
 import (

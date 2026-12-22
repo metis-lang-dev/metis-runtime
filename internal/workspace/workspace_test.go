@@ -39,7 +39,7 @@ var (
 func norm(s string) string { return tsRe.ReplaceAllString(idRe.ReplaceAllString(s, "ID"), "TS") }
 
 var records = []string{
-	// what metis-home drops (its keys sorted: encoding/json of a map)
+	// what the Go runtime drops (its keys sorted: encoding/json of a map)
 	`{"atoms":["running(u2)"],"member":"air","reading":{"running(u2)":1},"source":"runtime:home","who":"world"}`,
 	`{"difference":{"lab_ventilation":"off"},"member":"lights","reading":{"brightness(l1)":0.5,"name":"Küche “lab” <ok>","on":true,"t":21.0,"x":null,"big":1e20,"small":0.00001},"source":"runtime:home","who":"world","status":"closed","id":"x","ts":"y"}`,
 	`{"member":"air","atoms":["a"],"k":12,"words":"the fan 🌀 stopped","kind":"world","evidence":{"why":"x"}}`,

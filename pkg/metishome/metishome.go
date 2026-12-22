@@ -1,15 +1,15 @@
-// Package metishome is the home's rule engine as a library: the home world's packages (metis-worlds
-// `home`: lights, air, media, scenes, comfort) served in-process by the Go domain agent on the C++
-// runtime (cgo, libmetis_rt), with the home host. metis-home is one program on it; Nina
-// (nina-live) embeds it, so the rules run in her own process beside her event log.
+// Package metishome is the composition host as a library: a catalog's packages served in-process by the Go domain
+// agent on the C++ runtime (cgo, libmetis_rt), on the world a domain registers (pkg/hostkit). It names no domain: a
+// product brings its own (Nina's home is nina-home's) and embeds the host, so the rules run in its own process
+// beside its event log.
 //
-//	s, err := metishome.Open(metishome.Options{Root: world, Sem: homeworld.Of(w), Apply: log.ApplyWorld, Device: hass})
+//	s, err := metishome.Open(metishome.Options{Root: catalog, Packages: pkgs, Sem: world, Apply: log.Apply, Device: dev})
 //	s.Tools()                  // one tool per package: home_<pkg>, its intents and slots
-//	s.Call(ctx, "home_air", map[string]any{"intent": "BOOST", "device": "lab ventilation"})
+//	s.Call(ctx, "home_<pkg>", map[string]any{"intent": "ON", "device": "..."})
 //	s.Beat()                   // one beat of the rules (the caller's clock)
 //
 // The outcomes, the things the rules noticed unasked and the surprises come out through
-// OnReasoning as they happen, on a beat or on a call. With Sem set the home is read through the
+// OnReasoning as they happen, on a beat or on a call. With Sem set the world is read through the
 // semantic world, and every change to it is an event handed to Apply: the embedding's log is then
 // the world's one writer.
 package metishome
@@ -35,11 +35,7 @@ import (
 	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
 )
 
-// Packages are the home world's packages, served by default.
-var Packages = host.HomePackages
-
-// Device carries a command to the devices: Home Assistant's REST calls (the default, from
-// METIS_HOME_HA and the token file), or the embedding's own.
+// Device carries a command to the devices: a domain's (its world's own way to them) or the embedding's own.
 type Device interface {
 	Do(kind, role, op string, value any) bool
 }
@@ -87,17 +83,16 @@ type Reasoning struct {
 
 type Options struct {
 	Root     string   // the home world: the catalog root and the workspace
-	Packages []string // default Packages
+	Packages []string // the packages served (a domain's, as its world registered them; the product says which)
 	Metisc   string   // metis-lang's metisc, the linker (default $METISC, else the sibling checkout)
 	Records  string   // the agents' surprise records (default "catalog": each package's records/)
 	Seed     uint64   // default 1
 	Session  string   // the records' session name (default the start time)
 
-	// Sem: the semantic world the home is read through (nil: the backend from the environment,
-	// Home Assistant's REST polling or the simulation). Apply: with Sem, where every change to the
-	// world goes, as an event (nil: applied to Sem directly). Device: with Sem, the way to the
-	// devices (nil: Home Assistant's REST calls from the environment). A home's world is pkg/homeworld's Of; the
-	// host itself names no domain (SemWorld).
+	// Sem: the semantic world the domain's world is read through (nil: the domain's own way, as its world kind
+	// opens it). Apply: with Sem, where every change to the world goes, as an event (nil: applied to Sem directly).
+	// Device: with Sem, the way to the devices (nil: the domain's own). The host itself names no domain (SemWorld;
+	// a domain registers its world: pkg/hostkit).
 	Sem    SemWorld
 	Apply  func(sw.Event) (sw.Out, error)
 	Device Device
@@ -169,9 +164,6 @@ var final = map[string]bool{"done": true, "refused": true, "failed": true, "expi
 
 // Open builds the packages' images (metisc --link) and starts the agents.
 func Open(o Options) (*Service, error) {
-	if len(o.Packages) == 0 {
-		o.Packages = Packages
-	}
 	if o.Records == "" {
 		o.Records = "catalog"
 	}
@@ -700,13 +692,5 @@ func (s *Service) Script(pkg string) string {
 }
 
 // SemWorld is the semantic world the host reads its domain through (host.SemWorld): a semworld domain with its
-// world and board. Families and its parts are a home's families, for a world that has them (host.FamilyWorld).
-type (
-	SemWorld      = host.SemWorld
-	FamilyWorld   = host.FamilyWorld
-	Families      = host.Families
-	FamilyLight   = host.FamilyLight
-	FamilyUnit    = host.FamilyUnit
-	FamilyTV      = host.FamilyTV
-	FamilyClimate = host.FamilyClimate
-)
+// world and board.
+type SemWorld = host.SemWorld

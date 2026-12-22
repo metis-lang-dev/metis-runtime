@@ -9,9 +9,10 @@ import (
 	"testing"
 )
 
-func declaring(keeps string) func(root string) {
-	return func(root string) {
-		if err := os.WriteFile(filepath.Join(root, "domains", "director", "keeps.yaml"), []byte(keeps), 0o644); err != nil {
+// declaring writes the director's keeps.yaml (a host binding file beside its domain.yaml) into the domains.
+func declaring(keeps string) func(domains string) {
+	return func(domains string) {
+		if err := os.WriteFile(filepath.Join(domains, fixtureDirector, "keeps.yaml"), []byte(keeps), 0o644); err != nil {
 			panic(err)
 		}
 	}
@@ -31,7 +32,7 @@ func holds(s *Service, atom string) bool {
 	return false
 }
 
-// What a question keeps is what its director's keeps.yaml declares: go(begin,airing), a conclusion of the owner's
+// What a question keeps is what its director's keeps.yaml declares: granted(start,alpha), a conclusion of a member's
 // question, stays in the director across the next question, which the asker's own keep would have taken away.
 // CONTROL: the same questions without the file keep nothing (the asker keeps nothing here).
 func TestAQuestionKeepsWhatItsDirectorDeclares(t *testing.T) {
@@ -40,27 +41,27 @@ func TestAQuestionKeepsWhatItsDirectorDeclares(t *testing.T) {
 		declared := how == "declared"
 		var prep func(string)
 		if how != "none" {
-			prep = declaring("keeps: [go]\n")
+			prep = declaring("keeps: [granted]\n")
 		}
-		s, _ := openedWith(t, Options{Composed: true, Packages: herPackages, Keeps: how != "switch off"}, "air", prep)
-		if got := s.DirectorKeeps(); declared != (len(got) == 1 && got[0] == "go") {
+		s, _ := openedWith(t, Options{Composed: true, Keeps: how != "switch off"}, fixturePackage, nil, prep)
+		if got := s.DirectorKeeps(); declared != (len(got) == 1 && got[0] == "granted") {
 			t.Fatalf("declared %v: DirectorKeeps %v", declared, got)
 		}
-		left, err := s.Question(everyAtom, noAtom, "asker(owner)", "asked(begin,airing)")
-		if err != nil || !contains(left, "go(begin,airing)") {
-			t.Fatalf("the owner asks to begin airing: %v, err %v", left, err)
+		left, err := s.Question(everyAtom, noAtom, "by(member)", "request(start,alpha)")
+		if err != nil || !contains(left, "granted(start,alpha)") {
+			t.Fatalf("a member asks to start alpha: %v, err %v", left, err)
 		}
-		if _, err := s.Question(everyAtom, noAtom, "asker(guest)", "asked(open,lock)"); err != nil {
+		if _, err := s.Question(everyAtom, noAtom, "by(stranger)", "request(stop,beta)"); err != nil {
 			t.Fatal(err)
 		}
-		if got := holds(s, "go(begin,airing)"); got != declared {
-			t.Errorf("declared %v: the director holds go(begin,airing) after the next question: %v", declared, got)
+		if got := holds(s, "granted(start,alpha)"); got != declared {
+			t.Errorf("declared %v: the director holds granted(start,alpha) after the next question: %v", declared, got)
 		}
 		kept, key, err := s.DirectorKept(everyAtom, noAtom)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if want := map[string]int{"go(begin,airing)": 1}; declared && !reflect.DeepEqual(kept, want) {
+		if want := map[string]int{"granted(start,alpha)": 1}; declared && !reflect.DeepEqual(kept, want) {
 			t.Errorf("kept %v, want %v", kept, want)
 		} else if !declared && len(kept) != 0 {
 			t.Errorf("CONTROL: nothing declared and the asker keeps nothing, yet kept %v", kept)
@@ -72,13 +73,14 @@ func TestAQuestionKeepsWhatItsDirectorDeclares(t *testing.T) {
 }
 
 // A kept memory written by DirectorKept goes back into a fresh director as it was, and the same seeded question then
-// answers the same as it did on it. Another key (another image, another declaration) is refused, and so is an atom that
-// is no memory of the asker's. CONTROL: the fresh director holds nothing of it before the restore.
+// answers the same as it did on it (its check reads the kept grant). Another key (another image, another declaration)
+// is refused, and so is an atom that is no memory of the asker's. CONTROL: the fresh director holds nothing of it
+// before the restore.
 func TestAKeptMemoryIsRestoredUnderItsKey(t *testing.T) {
 	var seed uint64
-	o := Options{Composed: true, Packages: herPackages, Keeps: true, QuestionSeed: func() uint64 { return seed }}
-	s, _ := openedWith(t, o, "air", declaring("keeps: [go]\n"))
-	if _, err := s.Question(everyAtom, noAtom, "asker(owner)", "asked(begin,airing)"); err != nil {
+	o := Options{Composed: true, Keeps: true, QuestionSeed: func() uint64 { return seed }}
+	s, _ := openedWith(t, o, fixturePackage, nil, declaring("keeps: [granted]\n"))
+	if _, err := s.Question(everyAtom, noAtom, "by(member)", "request(start,alpha)"); err != nil {
 		t.Fatal(err)
 	}
 	kept, key, err := s.DirectorKept(everyAtom, noAtom)
@@ -86,25 +88,25 @@ func TestAKeptMemoryIsRestoredUnderItsKey(t *testing.T) {
 		t.Fatalf("kept %v, err %v", kept, err)
 	}
 	seed = 7
-	ask := []string{"asker(guest)", "asked(open,lock)"}
+	ask := []string{"by(stranger)", "request(stop,beta)", "check(start,alpha)"}
 	first, err := s.Question(everyAtom, noAtom, ask...)
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || !contains(first, "confirmed(start,alpha)") {
+		t.Fatalf("the check of the kept grant: %v, err %v", first, err)
 	}
 	after, _, _ := s.DirectorKept(everyAtom, noAtom)
 
 	seed = 0
-	r, _ := openedWith(t, o, "air", declaring("keeps: [go]\n"))
-	if holds(r, "go(begin,airing)") {
-		t.Fatal("CONTROL: a fresh director already holds go(begin,airing)")
+	r, _ := openedWith(t, o, fixturePackage, nil, declaring("keeps: [granted]\n"))
+	if holds(r, "granted(start,alpha)") {
+		t.Fatal("CONTROL: a fresh director already holds granted(start,alpha)")
 	}
 	if err := r.DirectorRestore(kept, key+"x", everyAtom, noAtom); !errors.Is(err, ErrKeptRefused) {
 		t.Errorf("another key: %v, want ErrKeptRefused", err)
 	}
-	if err := r.DirectorRestore(map[string]int{"asker(owner)": 1}, key, everyAtom, noAtom); err == nil {
+	if err := r.DirectorRestore(map[string]int{"by(member)": 1}, key, everyAtom, noAtom); err == nil {
 		t.Error("an atom that is no memory was restored")
 	}
-	for _, bad := range []string{"go(begin,airing", "go(begin,,airing)", "go()", "go(begin, airing)", " go(begin,airing)", "go(f(x))"} {
+	for _, bad := range []string{"granted(start,alpha", "granted(start,,alpha)", "granted()", "granted(start, alpha)", " granted(start,alpha)", "granted(f(x))"} {
 		if err := r.DirectorRestore(map[string]int{bad: 1}, key, everyAtom, noAtom); err == nil {
 			t.Errorf("%q, which is no atom, was restored", bad)
 		}
@@ -138,45 +140,42 @@ func (o owning) Owns(atom string) bool { n, _, _ := strings.Cut(atom, "("); retu
 // A declaration is checked at load: a name that is no predicate of the director's program is Open's error, and with a
 // gate that says what it owns, a predicate it does not own is refused too. CONTROL: one it owns passes.
 func TestAKeptDeclarationIsCheckedAtLoad(t *testing.T) {
-	s, _ := openedWith(t, Options{Composed: true, Packages: herPackages}, "air", nil)
-	s.o.Root = filepath.Join(t.TempDir(), "home")
-	os.MkdirAll(filepath.Join(s.o.Root, "domains", "director"), 0o755)
-	declaring("keeps: [no_such_predicate]\n")(s.o.Root)
-	if err := s.readKeeps("director"); err == nil || !strings.Contains(err.Error(), "no predicate of the director") {
+	s, _ := openedWith(t, Options{Composed: true}, fixturePackage, nil, nil)
+	s.o.Root = t.TempDir()
+	domains := filepath.Join(s.o.Root, "domains")
+	os.MkdirAll(filepath.Join(domains, fixtureDirector), 0o755)
+	declaring("keeps: [no_such_predicate]\n")(domains)
+	if err := s.readKeeps(fixtureDirector); err == nil || !strings.Contains(err.Error(), "no predicate of the director") {
 		t.Errorf("an unknown name: %v", err)
 	}
-	declaring("keeps: [go]\nkept: [go]\n")(s.o.Root)
-	if err := s.readKeeps("director"); err == nil {
+	declaring("keeps: [granted]\nkept: [granted]\n")(domains)
+	if err := s.readKeeps(fixtureDirector); err == nil {
 		t.Error("an unknown key was taken")
 	}
-	declaring("keeps: [go]\n")(s.o.Root)
-	if err := s.readKeeps("director"); err != nil {
+	declaring("keeps: [granted]\n")(domains)
+	if err := s.readKeeps(fixtureDirector); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.checkKeeps(struct {
 		DirectorGate
 		owning
-	}{nil, owning{"asked": true}}); err == nil {
+	}{nil, owning{"request": true}}); err == nil {
 		t.Error("a predicate the gate does not own was taken")
 	}
 	if err := s.checkKeeps(struct {
 		DirectorGate
 		owning
-	}{nil, owning{"go": true}}); err != nil {
+	}{nil, owning{"granted": true}}); err != nil {
 		t.Errorf("CONTROL: one it owns: %v", err)
 	}
 }
 
-// herPackages: packages of her catalog's composition (nina-live catalog/domains has no "lights" any more).
-var herPackages = []string{"devices", "air", "comfort"}
-
-// A director built anew (rules-run-on step 1, nina-controller: a replay that fails at a start must not keep her from
-// starting): its memory is empty, its questions answer again, and once the home has beaten it is not built anew (its
+// A director built anew (a replay that fails at a start must not keep the service from starting): its memory is empty, its questions answer again, and once the service has beaten it is not built anew (its
 // loop's own state would no longer be the start's). CONTROL: before it, the director holds what a question kept.
 func TestADirectorIsBuiltAnew(t *testing.T) {
-	o := Options{Composed: true, Packages: herPackages, Keeps: true}
-	s, _ := openedWith(t, o, "air", declaring("keeps: [go]\n"))
-	ask := []string{"asker(owner)", "asked(begin,airing)"}
+	o := Options{Composed: true, Keeps: true}
+	s, _ := openedWith(t, o, fixturePackage, nil, declaring("keeps: [granted]\n"))
+	ask := []string{"by(member)", "request(start,alpha)"}
 	if _, err := s.Question(everyAtom, noAtom, ask...); err != nil {
 		t.Fatal(err)
 	}
@@ -198,6 +197,6 @@ func TestADirectorIsBuiltAnew(t *testing.T) {
 	}
 	s.Beat()
 	if err := s.DirectorAnew(); err == nil {
-		t.Error("built anew after the home beat")
+		t.Error("built anew after the service beat")
 	}
 }
