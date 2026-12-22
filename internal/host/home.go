@@ -24,6 +24,8 @@ package host
 // ir_absent), so a rule that needs it does not fire.
 
 import (
+	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
+
 	"bytes"
 	"encoding/json"
 	"fmt"
@@ -40,7 +42,6 @@ import (
 	"time"
 
 	"github.com/metis-lang-dev/metis-runtime/internal/rt"
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 )
 
 // HomeGrace is the beats a switched device is given before it is read back;
@@ -1427,7 +1428,7 @@ var darkModes = map[string]bool{"night": true, "away": true}
 
 // OnEventResult reports dispatch separately from the rule that requested it.
 func (v *HomeView) OnEventResult(name string, args []string) error {
-	var heard []semhome.Occurrence
+	var heard []sw.Occurrence
 	var sem *HomeSem
 	defer func() { // after the world's lock: the subject hosts take it under their own
 		if len(heard) > 0 {
@@ -1453,7 +1454,7 @@ func (v *HomeView) OnEventResult(name string, args []string) error {
 		v.except = nil
 		if s, ok := v.W.Back.(*HomeSem); ok && base == "scene_set" && darkModes[scene] {
 			sem = s
-			heard = []semhome.Occurrence{{What: scene, At: s.Now(), Subject: semhome.Selection{Home: true, Except: except}}}
+			heard = []sw.Occurrence{{What: scene, At: s.Now(), Subject: sw.Selection{Home: true, Except: except}}}
 		}
 		if v.W.Composed {
 			return nil
@@ -1711,10 +1712,11 @@ func (v *HomeView) Weights() map[string]rt.WeightFunc {
 // mode, mood, mood_new and strain are the world's levels the packages read with a weight (lights, air and media read
 // home_mode since the fixed slots); without them a package refused to load on the simulation (weights_test.go).
 // The host's readings (overheating, quiet, owner_near, plugin) and the subject's frame (subject_*: a subject
-// package's, read only through the semantic world) are offered too, flat here.
+// package's, read only through the semantic world) are offered too, flat here, and so is a room's occupancy (occupied,
+// company, count_sure: metis-worlds home/occupancy.go, since 12-14).
 var homeBeliefPorts = []string{"present", "someone_home", "on", "unit_on", "light_on", "tv_on", "reachable", "preset",
 	"cold", "warm", "humid", "out_cold", "day", "mode", "mood", "mood_new", "strain",
-	"overheating", "quiet", "owner_near", "plugin",
+	"overheating", "quiet", "owner_near", "plugin", "occupied", "company", "count_sure",
 	"subject_scope", "subject_size", "subject_holds", "subject_can", "subject_reach", "subject_fits", "subject_so",
 	"subject_is", "subject_marked", "subject_presence", "subject_climate"}
 

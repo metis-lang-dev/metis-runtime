@@ -1,6 +1,8 @@
 package host
 
 import (
+	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
+
 	"encoding/json"
 	"fmt"
 	"os"
@@ -9,7 +11,6 @@ import (
 	"syscall"
 
 	"github.com/metis-lang-dev/metis-runtime/internal/rt"
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 )
 
 // The kitchen pair (metispy metis/domains/kitchen/pair.py): one physical
@@ -113,11 +114,11 @@ type Shared struct {
 	Root string
 	// Sem: the semantic world the home is read through (metis-home sets it before the build; nil: the
 	// backend from the environment, Home Assistant's REST polling or the simulation)
-	Sem *semhome.Home
+	Sem SemWorld
 	// Apply and Device, with Sem: an embedding's event log (every change to the world an event it
 	// logs and applies) and its own way to the devices (nil: Home Assistant's REST calls from the
 	// environment)
-	Apply  func(semhome.Event) (semhome.Out, error)
+	Apply  func(sw.Event) (sw.Out, error)
 	Device Device
 	// Now: with Sem, the embedding's clock (seconds) for the world's own events (nil: the machine's, host.Now)
 	Now  func() float64

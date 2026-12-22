@@ -3,7 +3,7 @@
 // runtime (cgo, libmetis_rt), with the home host. metis-home is one program on it; Nina
 // (nina-live) embeds it, so the rules run in her own process beside her event log.
 //
-//	s, err := metishome.Open(metishome.Options{Root: world, Sem: w, Apply: log.ApplyWorld, Device: hass})
+//	s, err := metishome.Open(metishome.Options{Root: world, Sem: homeworld.Of(w), Apply: log.ApplyWorld, Device: hass})
 //	s.Tools()                  // one tool per package: home_<pkg>, its intents and slots
 //	s.Call(ctx, "home_air", map[string]any{"intent": "BOOST", "device": "lab ventilation"})
 //	s.Beat()                   // one beat of the rules (the caller's clock)
@@ -15,6 +15,8 @@
 package metishome
 
 import (
+	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
+
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -31,7 +33,6 @@ import (
 
 	"github.com/metis-lang-dev/metis-runtime/internal/host"
 	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 )
 
 // Packages are the home world's packages, served by default.
@@ -95,9 +96,10 @@ type Options struct {
 	// Sem: the semantic world the home is read through (nil: the backend from the environment,
 	// Home Assistant's REST polling or the simulation). Apply: with Sem, where every change to the
 	// world goes, as an event (nil: applied to Sem directly). Device: with Sem, the way to the
-	// devices (nil: Home Assistant's REST calls from the environment).
-	Sem    *semhome.Home
-	Apply  func(semhome.Event) (semhome.Out, error)
+	// devices (nil: Home Assistant's REST calls from the environment). A home's world is pkg/homeworld's Of; the
+	// host itself names no domain (SemWorld).
+	Sem    SemWorld
+	Apply  func(sw.Event) (sw.Out, error)
 	Device Device
 	// Now: with Sem, the embedding's clock in seconds, which the world's own events (a settle, a scene's set) are
 	// stamped by (nil: the machine's). An embedding whose clock is not the machine's (a harness's simulated one) gives
@@ -700,3 +702,15 @@ func (s *Service) Script(pkg string) string {
 	}
 	return dagent.ScriptText(pkg, cards, func(p string) string { return p }, false)
 }
+
+// SemWorld is the semantic world the host reads its domain through (host.SemWorld): a semworld domain with its
+// world and board. Families and its parts are a home's families, for a world that has them (host.FamilyWorld).
+type (
+	SemWorld      = host.SemWorld
+	FamilyWorld   = host.FamilyWorld
+	Families      = host.Families
+	FamilyLight   = host.FamilyLight
+	FamilyUnit    = host.FamilyUnit
+	FamilyTV      = host.FamilyTV
+	FamilyClimate = host.FamilyClimate
+)

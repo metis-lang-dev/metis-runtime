@@ -1,6 +1,8 @@
 package main
 
 import (
+	"github.com/metis-lang-dev/metis-runtime/pkg/homeworld"
+
 	"bufio"
 	"encoding/json"
 	"net"
@@ -50,7 +52,7 @@ func TestWorldIntoHostAndLines(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sem := host.NewHomeSem(m, w, host.NewHomeHA(m, "http://127.0.0.1:1", "x"))
+	sem := host.NewHomeSem(m, homeworld.Of(w), host.NewHomeHA(m, "http://127.0.0.1:1", "x"))
 	now := host.Now()
 	sem.Now = func() float64 { return now }
 	w.Ingest(st("fan.lab_supply_fan", "off", map[string]any{"percentage": 0}), now)
@@ -151,7 +153,7 @@ func TestCommandReadBackDuringTheCall(t *testing.T) {
 		rw.Write([]byte("[]"))
 	}))
 	defer ha.Close()
-	sem := host.NewHomeSem(m, w, host.NewHomeHA(m, ha.URL, "x"))
+	sem := host.NewHomeSem(m, homeworld.Of(w), host.NewHomeHA(m, ha.URL, "x"))
 	sem.Now = func() float64 { return now }
 	w.Ingest(st("fan.lab_supply_fan", "off", nil), now)
 	w.Ingest(st("fan.lab_extract_fan", "off", nil), now)
@@ -184,7 +186,7 @@ func TestLevelsCorrectedAgainstCounts(t *testing.T) {
 	}
 	ha := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) { rw.Write([]byte("[]")) }))
 	defer ha.Close()
-	sem := host.NewHomeSem(m, w, host.NewHomeHA(m, ha.URL, "x"))
+	sem := host.NewHomeSem(m, homeworld.Of(w), host.NewHomeHA(m, ha.URL, "x"))
 	now := host.Now()
 	sem.Now = func() float64 { return now }
 	man := filepath.Join(root, "domain.yaml")

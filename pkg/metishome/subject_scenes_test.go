@@ -1,6 +1,8 @@
 package metishome
 
 import (
+	"github.com/metis-lang-dev/metis-runtime/pkg/homeworld"
+
 	"context"
 	"os"
 	"os/exec"
@@ -44,7 +46,7 @@ func TestASceneTurnsTheLightsOffThroughTheWorld(t *testing.T) {
 	for _, e := range []string{"light.kitchen_ceiling", "light.counter", "light.living"} {
 		hs.read(e, "on")
 	}
-	s, err := Open(Options{Root: root, Packages: []string{"devices", "scenes"}, Records: "off", Composed: true, RouteIntents: true, Sem: w, Device: &fakeDevice{}, Carrier: hs})
+	s, err := Open(Options{Root: root, Packages: []string{"devices", "scenes"}, Records: "off", Composed: true, RouteIntents: true, Sem: homeworld.Of(w), Device: &fakeDevice{}, Carrier: hs})
 	if err != nil {
 		t.Fatal(err)
 	}

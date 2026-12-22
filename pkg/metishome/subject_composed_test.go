@@ -1,6 +1,8 @@
 package metishome
 
 import (
+	"github.com/metis-lang-dev/metis-runtime/pkg/homeworld"
+
 	"context"
 	"os"
 	"os/exec"
@@ -44,7 +46,7 @@ func TestASubjectMemberOfAComposition(t *testing.T) {
 	for _, e := range []string{"light.kitchen_ceiling", "light.counter", "light.living"} {
 		hs.read(e, "off")
 	}
-	s, err := Open(Options{Root: root, Packages: []string{"home"}, Records: "off", Composed: true, RouteIntents: true, Sem: w, Device: &fakeDevice{}, Carrier: hs})
+	s, err := Open(Options{Root: root, Packages: []string{"home"}, Records: "off", Composed: true, RouteIntents: true, Sem: homeworld.Of(w), Device: &fakeDevice{}, Carrier: hs})
 	if err != nil {
 		t.Fatal(err)
 	}

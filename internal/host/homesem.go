@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/metis-lang-dev/metis-runtime/internal/rt"
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 )
 
@@ -28,17 +27,17 @@ type Device interface {
 
 // HomeSem is the backend over the semantic world W; commands reach the devices through HA.
 //
-// Every change it makes to the world is an event (semantic-world home.Event) given to Apply: the
+// Every change it makes to the world is an event (semworld.Event) given to Apply: the
 // beat's settle, a command's prediction, a package's conclusion. An embedding that keeps an event
 // log (Nina) sets Apply to log the event and then apply it, so the log is the world's one writer
 // and a replay rebuilds it; unset, the events are applied to W directly.
 type HomeSem struct {
 	M     *HomeMap
-	W     *semhome.Home
+	W     SemWorld // a home's (pkg/homeworld): its families read from it when it has them (FamilyWorld)
 	HA    Device
 	S     *HomeState
 	Now   func() float64
-	Apply func(semhome.Event) (semhome.Out, error)
+	Apply func(sw.Event) (sw.Out, error)
 
 	// OwnClock: the runtime settles the world on its own clock (Settle), never a reader: Read reads the last
 	// settle. The world's tick is then its own, independent of the members' periods and of the LLMs in the loop
@@ -47,20 +46,20 @@ type HomeSem struct {
 
 	mu     sync.Mutex
 	joined map[string]bool
-	beat   semhome.Out // the last settle's outputs (its members' lines)
-	gen    int         // the settles so far
-	heard  []func(semhome.Occurrence)
+	beat   sw.Out // the last settle's outputs (its members' lines)
+	gen    int    // the settles so far
+	heard  []func(sw.Occurrence)
 }
 
 // NewHomeSem is the backend on world w, commanding through ha.
-func NewHomeSem(m *HomeMap, w *semhome.Home, ha Device) *HomeSem {
+func NewHomeSem(m *HomeMap, w SemWorld, ha Device) *HomeSem {
 	return &HomeSem{M: m, W: w, HA: ha, S: newHomeState(m), Now: Now, joined: map[string]bool{}}
 }
 
-func (h *HomeSem) apply(ev semhome.Event) semhome.Out {
+func (h *HomeSem) apply(ev sw.Event) sw.Out {
 	f := h.Apply
 	if f == nil {
-		f = h.W.Apply
+		f = h.W.Take
 	}
 	out, err := f(ev)
 	if err != nil {
@@ -72,8 +71,8 @@ func (h *HomeSem) apply(ev semhome.Event) semhome.Out {
 func (h *HomeSem) Name() string { return "semworld" }
 
 // Settle is the world's boundary step: the board's ports quantised and counted, every member's lines.
-func (h *HomeSem) Settle() semhome.Out {
-	out := h.apply(semhome.Event{At: h.Now(), Kind: "settle"})
+func (h *HomeSem) Settle() sw.Out {
+	out := h.apply(sw.Event{At: h.Now(), Kind: "settle"})
 	h.mu.Lock()
 	h.beat = out
 	h.gen++
@@ -88,9 +87,9 @@ func (h *HomeSem) Settle() semhome.Out {
 // Heard hands what the world said happened to those that listen (OnOccurred). The world's own writer calls it
 // for every settle: Settle itself when the host is that writer; the embedding (Apply set) for every settle it
 // applies, its own and the providers' (Nina's log: World.OnOut).
-func (h *HomeSem) Heard(occurred []semhome.Occurrence) {
+func (h *HomeSem) Heard(occurred []sw.Occurrence) {
 	h.mu.Lock()
-	heard := append([]func(semhome.Occurrence){}, h.heard...)
+	heard := append([]func(sw.Occurrence){}, h.heard...)
 	h.mu.Unlock()
 	for _, o := range occurred {
 		for _, f := range heard {
@@ -101,7 +100,7 @@ func (h *HomeSem) Heard(occurred []semhome.Occurrence) {
 
 // OnOccurred: what the world sees happen at a settle (a room vacated, cold; a device lost; someone else's change),
 // each with its subject, handed to f as it is said (a subject package's host brings it to its rules).
-func (h *HomeSem) OnOccurred(f func(semhome.Occurrence)) {
+func (h *HomeSem) OnOccurred(f func(sw.Occurrence)) {
 	h.mu.Lock()
 	h.heard = append(h.heard, f)
 	h.mu.Unlock()
@@ -109,15 +108,15 @@ func (h *HomeSem) OnOccurred(f func(semhome.Occurrence)) {
 
 // Focus names MEMBER's subject to the world (metis-worlds DESIGN.md §11): SEL (nil: no subject, the matter is
 // over), and for a set, what and to which value. The frame's ports follow it; the subject as the world resolved it.
-func (h *HomeSem) Focus(member string, sel *semhome.Selection, what, value string) *semhome.Framed {
-	out := h.apply(semhome.Event{At: h.Now(), Kind: "focus", Member: member, Sel: sel, Var: what, Value: value})
+func (h *HomeSem) Focus(member string, sel *sw.Selection, what, value string) *sw.Framed {
+	out := h.apply(sw.Event{At: h.Now(), Kind: "focus", Member: member, Sel: sel, Var: what, Value: value})
 	return out.Subject
 }
 
 // Act carries MEMBER's deed out on its subject: the orders for the devices that take it (each predicted at once,
 // read back within the grace), and those left with why.
-func (h *HomeSem) Act(member string, d semhome.Deed, rule, ref string) ([]semhome.Order, []semhome.Left) {
-	out := h.apply(semhome.Event{At: h.Now(), Kind: "act", Member: member, Do: &d, Rule: rule, Ref: ref})
+func (h *HomeSem) Act(member string, d sw.Deed, rule, ref string) ([]sw.Order, []sw.Left) {
+	out := h.apply(sw.Event{At: h.Now(), Kind: "act", Member: member, Do: &d, Rule: rule, Ref: ref})
 	return out.Orders, out.Left
 }
 
@@ -134,7 +133,11 @@ func (h *HomeSem) Read() *HomeState {
 	if !h.OwnClock {
 		h.Settle()
 	}
-	st := h.W.State()
+	fw, ok := h.W.(FamilyWorld)
+	if !ok { // a world without a home's families: they stay as they are
+		return h.S
+	}
+	st := fw.Families()
 	s := h.S
 	for k, l := range st.Lights {
 		s.Lights[k] = &homeLight{lit: l.Lit, ok: l.OK}
@@ -180,13 +183,13 @@ func (h *HomeSem) Do(kind, role, op string, value any) bool {
 			val = "on"
 		}
 	}
-	h.W.W.Lock()
-	e := h.W.W.Entries[role]
+	h.W.World().Lock()
+	e := h.W.World().Entries[role]
 	absent := e == nil || e.Attrs["absent"] != ""
-	h.W.W.Unlock()
+	h.W.World().Unlock()
 	predicted := name != "" && val != "" && !absent
 	if predicted {
-		h.apply(semhome.Event{At: h.Now(), Kind: "command", ID: role, Var: name, Value: val})
+		h.apply(sw.Event{At: h.Now(), Kind: "command", ID: role, Var: name, Value: val})
 	}
 	ok := h.HA.Do(kind, role, op, value)
 	if !ok && predicted { // its provider did not take it: nothing happened (Pascal, 2026-12-12: Tuya's cloud refused)
@@ -199,7 +202,7 @@ func (h *HomeSem) Do(kind, role, op string, value any) bool {
 // before the command (the world's refused event).
 func (h *HomeSem) Refused(id, variable string) {
 	if id != "" && variable != "" {
-		h.apply(semhome.Event{At: h.Now(), Kind: "refused", ID: id, Var: variable})
+		h.apply(sw.Event{At: h.Now(), Kind: "refused", ID: id, Var: variable})
 	}
 }
 
@@ -215,17 +218,17 @@ func (h *HomeSem) Join(pkg, manifest string) error {
 	if len(m.Beliefs) == 0 && len(m.Levels) == 0 {
 		return nil
 	}
-	h.W.W.Lock()
-	defer h.W.W.Unlock()
+	h.W.World().Lock()
+	defer h.W.World().Unlock()
 	already := false
-	for _, n := range h.W.B.Members() {
+	for _, n := range h.W.Board().Members() {
 		already = already || n == pkg
 	}
 	// a member the embedding joined already (its world rebuilt from its log, the members joined at
 	// genesis) is not joined again: a second Join would reset what it has seen, and the replay
 	// would not reach the live board
 	if !already {
-		if err := h.W.B.Join(m); err != nil {
+		if err := h.W.Board().Join(m); err != nil {
 			return err
 		}
 	}
@@ -256,16 +259,16 @@ func (h *HomeSem) LevelAtoms(pkg string) map[string]bool {
 	if !j {
 		return nil
 	}
-	h.W.W.Lock()
-	defer h.W.W.Unlock()
-	return h.W.B.LevelAtoms(pkg)
+	h.W.World().Lock()
+	defer h.W.World().Unlock()
+	return h.W.Board().LevelAtoms(pkg)
 }
 
 // Weights are the world's ports as the runtime's weight functions (bound to the wire's weight ports).
 func (h *HomeSem) Weights() map[string]rt.WeightFunc {
 	out := map[string]rt.WeightFunc{}
-	for _, p := range h.W.B.Ports() {
-		f := h.W.B.Weight(p)
+	for _, p := range h.W.Board().Ports() {
+		f := h.W.Board().Weight(p)
 		out[p] = func(args []string, c rt.Counts) float64 { return f(args, c) }
 	}
 	return out
@@ -274,7 +277,7 @@ func (h *HomeSem) Weights() map[string]rt.WeightFunc {
 // Conclude writes a package's conclusion (an advise_* outcome) into the world: the member's own entry,
 // never fused into a sensed belief.
 func (h *HomeSem) Conclude(pkg, atom string, on bool, rule string) {
-	h.apply(semhome.Event{At: h.Now(), Kind: "conclude", Member: pkg, Fact: atom, On: on, Rule: rule})
+	h.apply(sw.Event{At: h.Now(), Kind: "conclude", Member: pkg, Fact: atom, On: on, Rule: rule})
 }
 
 // concluded are the conclusion preds: advice the rules give unasked.
@@ -289,17 +292,17 @@ func (u *homeUnit) Outside() *float64 { return u.outside }
 // reading); a world that is not the semantic one (the simulated) keeps none.
 func (w *HomeWorld) conclude(name, value, rule string) {
 	if sem, ok := w.Back.(*HomeSem); ok {
-		sem.apply(semhome.Event{At: sem.Now(), Kind: "set", ID: "home", Var: name, Value: value, Member: "scenes", Rule: rule})
+		sem.apply(sw.Event{At: sem.Now(), Kind: "set", ID: "home", Var: name, Value: value, Member: "scenes", Rule: rule})
 	}
 }
 
 // Readers are the board's members that read PORT (their manifests' beliefs and levels).
 func (h *HomeSem) Readers(port string) []string {
-	h.W.W.Lock()
-	defer h.W.W.Unlock()
+	h.W.World().Lock()
+	defer h.W.World().Unlock()
 	var out []string
-	for _, m := range h.W.B.Members() {
-		for _, p := range h.W.B.In(m) {
+	for _, m := range h.W.Board().Members() {
+		for _, p := range h.W.Board().In(m) {
 			if p == port {
 				out = append(out, m)
 			}

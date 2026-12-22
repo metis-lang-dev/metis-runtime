@@ -1,6 +1,8 @@
 package metishome
 
 import (
+	"github.com/metis-lang-dev/metis-runtime/pkg/homeworld"
+
 	"context"
 	"fmt"
 	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
@@ -126,7 +128,7 @@ func TestACommandNoRuleTakesIsAnswered(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s, err := Open(Options{Root: root, Packages: []string{"air"}, Records: "off", Sem: w, Device: &fakeDevice{}, OnReasoning: func(r Reasoning) {
+	s, err := Open(Options{Root: root, Packages: []string{"air"}, Records: "off", Sem: homeworld.Of(w), Device: &fakeDevice{}, OnReasoning: func(r Reasoning) {
 		mu.Lock()
 		said = append(said, r.Line)
 		mu.Unlock()
@@ -193,7 +195,7 @@ func TestTheEventLogIsTheWorldsWriter(t *testing.T) {
 		}
 	}
 	dev := &fakeDevice{}
-	s, err := Open(Options{Root: root, Records: "off", Sem: w, Apply: apply, Device: dev})
+	s, err := Open(Options{Root: root, Records: "off", Sem: homeworld.Of(w), Apply: homeworld.ApplyOf(apply), Device: dev})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -370,7 +372,7 @@ func TestTheWorldKeepsItsOwnClock(t *testing.T) {
 		}
 		return w.Apply(ev)
 	}
-	s, err := Open(Options{Root: root, Records: "off", Composed: true, OwnClock: true, Sem: w, Apply: apply, Device: &fakeDevice{}})
+	s, err := Open(Options{Root: root, Records: "off", Composed: true, OwnClock: true, Sem: homeworld.Of(w), Apply: homeworld.ApplyOf(apply), Device: &fakeDevice{}})
 	if err != nil {
 		t.Skip(err)
 	}
@@ -418,7 +420,7 @@ func TestABeatSettlesTheWorldOnce(t *testing.T) {
 		}
 		return w.Apply(ev)
 	}
-	s, err := Open(Options{Root: root, Records: "off", Composed: true, Sem: w, Apply: apply, Device: &fakeDevice{}})
+	s, err := Open(Options{Root: root, Records: "off", Composed: true, Sem: homeworld.Of(w), Apply: homeworld.ApplyOf(apply), Device: &fakeDevice{}})
 	if err != nil {
 		t.Skip(err)
 	}

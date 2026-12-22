@@ -1,6 +1,8 @@
 package metishome
 
 import (
+	"github.com/metis-lang-dev/metis-runtime/pkg/homeworld"
+
 	"path/filepath"
 	"testing"
 
@@ -31,7 +33,7 @@ func TestARefusedDeviceCallLeavesTheWorldAsBefore(t *testing.T) {
 		}
 	}
 	(&house{w: w}).read("light.kitchen_ceiling", "on")
-	h := host.NewHomeSem(&host.HomeMap{}, w, refusingDevice{})
+	h := host.NewHomeSem(&host.HomeMap{}, homeworld.Of(w), refusingDevice{})
 	if h.Do("light", id, "off", nil) {
 		t.Fatal("CONTROL: the device took it")
 	}

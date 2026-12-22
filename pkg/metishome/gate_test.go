@@ -1,6 +1,8 @@
 package metishome
 
 import (
+	"github.com/metis-lang-dev/metis-runtime/pkg/homeworld"
+
 	"context"
 	"errors"
 	"os/exec"
@@ -67,7 +69,7 @@ func gated(t *testing.T, g Gate) (*Service, *fakeDevice, func() []string) {
 	dev := &fakeDevice{}
 	var mu sync.Mutex
 	var said []string
-	s, err := Open(Options{Root: root, Packages: []string{"air"}, Records: "off", Sem: w, Device: dev, Gate: g,
+	s, err := Open(Options{Root: root, Packages: []string{"air"}, Records: "off", Sem: homeworld.Of(w), Device: dev, Gate: g,
 		OnReasoning: func(r Reasoning) { mu.Lock(); said = append(said, r.Line); mu.Unlock() }})
 	if err != nil {
 		t.Fatal(err)
@@ -476,7 +478,7 @@ func TestAHomeThatCannotMakeItsGateDoesNotOpen(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		o.Root, o.Packages, o.Records, o.Sem, o.Device = root, []string{"air"}, "off", semhome.New(m, semhome.DefaultParams), &fakeDevice{}
+		o.Root, o.Packages, o.Records, o.Sem, o.Device = root, []string{"air"}, "off", homeworld.Of(semhome.New(m, semhome.DefaultParams)), &fakeDevice{}
 		return Open(o)
 	}
 	if s, err := open(Options{}); err != nil || s == nil {

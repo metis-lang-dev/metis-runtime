@@ -43,7 +43,7 @@ func TestTheWorldSettlesOnTheEmbeddingsClock(t *testing.T) {
 			}
 			return w.Apply(ev)
 		}
-		s := &Shared{Root: root, Sem: w, Apply: apply, Device: noDevice{}, Now: c.now}
+		s := &Shared{Root: root, Sem: homeOf{w}, Apply: applyOf(apply), Device: noDevice{}, Now: c.now}
 		h, err := s.Home()
 		if err != nil {
 			t.Fatal(err)

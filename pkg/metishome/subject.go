@@ -30,26 +30,26 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/metis-lang-dev/metis-runtime/internal/host"
-	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
+	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 )
 
 // Carrier carries one of the world's orders to its provider (a plugin's nina_home_do, Home Assistant's action):
 // the order as the world gave it (its entity, its source, the act, and for a set what and the value). An error:
 // the provider was not reached, or refused it.
 type Carrier interface {
-	Carry(o semhome.Order) error
+	Carry(o sw.Order) error
 }
 
 // CarrierFunc is a Carrier of one function.
-type CarrierFunc func(semhome.Order) error
+type CarrierFunc func(sw.Order) error
 
-func (f CarrierFunc) Carry(o semhome.Order) error { return f(o) }
+func (f CarrierFunc) Carry(o sw.Order) error { return f(o) }
 
 // SubjectSpec is a subject package's subject.yaml.
 type SubjectSpec struct {
 	// Deeds: the rule that fires → its deed on the subject. A deed with no act takes the rule's first argument
 	// (go(A)); a rule with no argument and no act only marks or unmarks.
-	Deeds map[string]semhome.Deed `yaml:"deeds"`
+	Deeds map[string]sw.Deed `yaml:"deeds"`
 	// Arrivals: the predicates a matter brings (cmd, occurred, failed): while one is in the program, the subject
 	// stays.
 	Arrivals []string `yaml:"arrivals"`
@@ -87,9 +87,9 @@ type subject struct {
 	mu    sync.Mutex
 	sem   *host.HomeSem
 	open  *matter
-	heard []semhome.Occurrence // said by the world, waiting for their matter
-	lines []string             // the next tick's own arrivals (failed(A))
-	said  map[string]deedSaid  // a call's id → what its deed did not do, until its outcome is told
+	heard []sw.Occurrence     // said by the world, waiting for their matter
+	lines []string            // the next tick's own arrivals (failed(A))
+	said  map[string]deedSaid // a call's id → what its deed did not do, until its outcome is told
 }
 
 // deedSaid: what a call's deed left, and the orders its providers did not take.
@@ -102,7 +102,7 @@ type deedSaid struct {
 type matter struct {
 	id       string // the call's ("" an occurrence)
 	asserted bool   // its arrival is in the program
-	left     []semhome.Left
+	left     []sw.Left
 }
 
 func newSubject(name string, spec SubjectSpec, carry Carrier) *subject {
@@ -115,7 +115,7 @@ func (s *subject) bind(sem *host.HomeSem) {
 		return
 	}
 	s.sem = sem
-	sem.OnOccurred(func(o semhome.Occurrence) {
+	sem.OnOccurred(func(o sw.Occurrence) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		if slices.Contains(s.spec.Occurrences, o.What) {
@@ -127,10 +127,10 @@ func (s *subject) bind(sem *host.HomeSem) {
 // SelectionOf: a call's slots as the world's selection (device, room, floor, home, kind, except), and what a set sets
 // to which value: as the card reads them. Her host resolves it to its devices (semhome Home.Resolve) to ask her rules
 // once for each kind among them.
-func SelectionOf(p map[string]any) (*semhome.Selection, string, string) { return selection(p) }
+func SelectionOf(p map[string]any) (*sw.Selection, string, string) { return selection(p) }
 
 // selection: a call's slots as the world's selection, and what a set sets to which value.
-func selection(p map[string]any) (*semhome.Selection, string, string) {
+func selection(p map[string]any) (*sw.Selection, string, string) {
 	str := func(k string) string {
 		v, ok := p[k]
 		if !ok || v == nil {
@@ -138,7 +138,7 @@ func selection(p map[string]any) (*semhome.Selection, string, string) {
 		}
 		return strings.TrimSpace(fmt.Sprint(v))
 	}
-	sel := &semhome.Selection{Device: str("device"), Room: str("room"), Floor: str("floor"), Kind: str("kind")}
+	sel := &sw.Selection{Device: str("device"), Room: str("room"), Floor: str("floor"), Kind: str("kind")}
 	switch v := p["home"].(type) {
 	case bool:
 		sel.Home = v
@@ -277,7 +277,7 @@ func (s *subject) OnEvent(name string, args []string, payload map[string]any) {
 }
 
 // leftText: what a deed left, as the outcome says it ("left: the hall lamp (already so)").
-func leftText(left []semhome.Left) string {
+func leftText(left []sw.Left) string {
 	why := map[string]string{"already": "already so", "cannot": "cannot", "unreachable": "not answering", "unfit": "out of its range"}
 	by := map[string][]string{}
 	for _, l := range left {
@@ -311,7 +311,7 @@ func (s *subject) told(id string) (text string, none bool) {
 // Occurred: what the world said happened at a settle the embedding applied (with Options.Apply the embedding is
 // the world's writer: it hands each settle's Out.Occurred here, its own settles and its providers'). A subject
 // package that takes an occurrence brings it to its rules.
-func (s *Service) Occurred(occurred []semhome.Occurrence) {
+func (s *Service) Occurred(occurred []sw.Occurrence) {
 	if len(occurred) == 0 {
 		return
 	}

@@ -41,6 +41,7 @@ import (
 	"time"
 
 	"github.com/metis-lang-dev/metis-runtime/internal/host"
+	"github.com/metis-lang-dev/metis-runtime/pkg/homeworld"
 	"github.com/metis-lang-dev/metis-runtime/pkg/metishome"
 	semhome "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/home"
 )
@@ -179,7 +180,7 @@ func main() {
 		if world, err = newWorld(c.world); err != nil {
 			log.Fatalf("the semantic world: %v", err)
 		}
-		o.Sem = world
+		o.Sem = homeworld.Of(world)
 		go runHA(world, url, token)
 	}
 	home, err := metishome.Open(o)

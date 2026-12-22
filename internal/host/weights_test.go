@@ -22,7 +22,7 @@ func TestTheSimulationWeighsEveryPortTheWorldOffers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	offered := NewHomeSem(m, semhome.New(sm, semhome.DefaultParams), nil).Weights()
+	offered := NewHomeSem(m, homeOf{semhome.New(sm, semhome.DefaultParams)}, nil).Weights()
 	flat := (&HomeView{W: &HomeWorld{M: m, Back: NewHomeSim(m)}}).Weights()
 	var missing []string
 	for port := range offered {

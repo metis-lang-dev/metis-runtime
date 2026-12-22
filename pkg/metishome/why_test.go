@@ -1,6 +1,8 @@
 package metishome
 
 import (
+	"github.com/metis-lang-dev/metis-runtime/pkg/homeworld"
+
 	"context"
 	"errors"
 	"fmt"
@@ -89,7 +91,7 @@ func openedWith(t *testing.T, o Options, domain string, prep func(root string)) 
 	if prep != nil {
 		prep(root)
 	}
-	o.Root, o.Records, o.Sem, o.Device = root, "off", w, &fakeDevice{}
+	o.Root, o.Records, o.Sem, o.Device = root, "off", homeworld.Of(w), &fakeDevice{}
 	o.OnReasoning = func(r Reasoning) {
 		if r.Domain != domain {
 			return

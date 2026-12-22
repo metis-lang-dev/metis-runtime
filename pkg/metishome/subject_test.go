@@ -1,6 +1,8 @@
 package metishome
 
 import (
+	"github.com/metis-lang-dev/metis-runtime/pkg/homeworld"
+
 	"context"
 	"os/exec"
 	"path/filepath"
@@ -106,7 +108,7 @@ func subjectHome(t *testing.T, logged bool) {
 			return out, err
 		}
 	}
-	s, err = Open(Options{Root: root, Packages: []string{"home"}, Records: "off", Sem: w, Apply: apply, Device: &fakeDevice{}, Carrier: hs,
+	s, err = Open(Options{Root: root, Packages: []string{"home"}, Records: "off", Sem: homeworld.Of(w), Apply: homeworld.ApplyOf(apply), Device: &fakeDevice{}, Carrier: hs,
 		OnReasoning: func(r Reasoning) {
 			mu.Lock()
 			said = append(said, r.Line)
