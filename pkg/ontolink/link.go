@@ -112,6 +112,7 @@ func (d MemberDirector) QuestionFired(atoms ...string) ([]string, []Fired, error
 // Outcome is a request's answer.
 type Outcome struct {
 	// admitted (Ask: go ahead) | confirmed (done) | sent (asked of a device, not yet confirmed by a reading) |
+	// unknown (Done: it may have happened, and nothing will ever say) |
 	// declined | doubted (held, and something speaks against it: a person may say yes) | failed | expired
 	Status  string
 	Reason  string   // declined: not_allowed, unmarked, cannot, no_plugin, held, doubted, refused, left, deferred, not_twice, for_good, no_way_back; failed: director_failed
@@ -792,9 +793,13 @@ func (l *Link) Confirm(t Ticket, role string) (Ticket, Outcome, error) {
 }
 
 // Done: what became of the ticket's act. confirmed: it happened, and the director hears noted(deed, class). sent: it
-// was asked of a device, and nothing is noted until Confirmed says a reading showed it. Anything else: it did not
-// happen, and a procedure the request began is undone. A second Done, and one for a ticket that is not open, do
-// nothing. expired is not proof that nothing happened: only that she was never told.
+// was asked of a device, and nothing is noted until Confirmed says a reading showed it. unknown: it may have happened
+// and nothing will ever say (a newer act took its place, its time ran out, what could have shown it cannot be read):
+// the ticket is closed as a sent one that no reading will confirm. Nothing is noted, and nothing is undone either: a
+// procedure the request began is left as it is, since to undo it would say that it did not begin, and a person's deed
+// stays theirs to take back, sent before or not. Anything else: it did not happen, and a procedure the request began
+// is undone. A second Done, and one for a ticket that is not open, do nothing. expired is not proof that nothing
+// happened: only that she was never told.
 func (l *Link) Done(t Ticket, o Outcome) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -820,6 +825,13 @@ func (l *Link) done(t Ticket, o Outcome) error {
 	case "confirmed":
 		delete(l.tickets, tk.ID)
 		return l.happened(tk, cause)
+	case "unknown":
+		delete(l.tickets, tk.ID)
+		if !tk.sent { // a sent one is kept already, once
+			l.didIt(tk)
+		}
+		l.log("link", "link", fmt.Sprintf("ticket %d: not known, and closed", t.ID), cause)
+		return nil
 	}
 	delete(l.tickets, tk.ID)
 	if tk.began != "" {
