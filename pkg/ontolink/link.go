@@ -530,6 +530,41 @@ func (l *Link) Ask(role, plugin, verb string, slots Frame) (Ticket, Outcome, err
 	return l.ask(role, plugin, verb, slots)
 }
 
+// offerOn: a verb over several kinds of thing, as it stands for the thing the frame names (its "device"): that
+// kind's deed and class. known false: no thing is named, its kind was not declared, or that kind has no such deed.
+func (b *Bridge) offerOn(o Offer, slots Frame) (x Offer, dev, typ string, known bool) {
+	dev = slots["device"]
+	typ = b.Devices[dev]
+	x, known = o.For(typ, b.Types)
+	return x, dev, typ, known
+}
+
+// Offered: the deed and the class that Ask would make of this verb with this frame, by the code Ask itself uses, and
+// nothing asked: for a host that must know a deed's class before it asks (a step of its own before her director).
+// ok false: Ask would make no deed of it as it stands: no such plugin, a verb the plugin does not offer (one of its
+// own is no deed of hers), or a verb over several kinds of thing whose thing is not named or not declared. Who asks
+// plays no part: whether that role may is Ask's answer.
+func (l *Link) Offered(plugin, verb string, slots Frame) (deed, class string, ok bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	p := l.Plugins[plugin]
+	if p == nil {
+		return "", "", false
+	}
+	o, offered := p.Bridge.Offers[verb]
+	if !offered {
+		return "", "", false
+	}
+	if len(o.Kinds) > 0 {
+		x, _, _, known := p.Bridge.offerOn(o, slots)
+		if !known {
+			return "", "", false
+		}
+		o = x
+	}
+	return o.Deed, o.Class, true
+}
+
 func (l *Link) ask(role, plugin, verb string, slots Frame) (Ticket, Outcome, error) {
 	cause := fmt.Sprintf("%s: %s of %s", role, verb, plugin)
 	p := l.Plugins[plugin]
@@ -572,9 +607,7 @@ func (l *Link) ask(role, plugin, verb string, slots Frame) (Ticket, Outcome, err
 		return Ticket{}, declined("cannot"), nil
 	}
 	if len(o.Kinds) > 0 { // a deed for each kind of device: the called device's kind says which, never a guess
-		dev := slots["device"]
-		typ := p.Bridge.Devices[dev]
-		x, known := o.For(typ, p.Bridge.Types)
+		x, dev, typ, known := p.Bridge.offerOn(o, slots)
 		if !known {
 			which := "no device is named"
 			switch {
