@@ -42,12 +42,17 @@ type Tables struct {
 	// director's sidecar "pruned"). Not one of Classes; a walk over Above never starts from one or passes through one:
 	// nothing here does it, and it is never judged as the class above it
 	Pruned map[string]bool
+	// Judged: her classes a deed of which is judged before her director, by a package of the composition's own (the
+	// ground instances of her rule unjudged: nina-narratives ontology/policy/judging, with every class under one that
+	// is named). Said by the composition, never by the judge, so that it stands when no judge is there: a host
+	// carries no deed of one of these while nothing judges it. None in a composition without the unit.
+	Judged map[string]bool
 }
 
 // ofOntology: the only rules the tables are read from.
 func ofOntology(rule string) bool {
 	switch rule {
-	case "admit", "admit_lasting", "bar", "bind", "only_hint":
+	case "admit", "admit_lasting", "bar", "bind", "only_hint", "unjudged":
 		return true
 	}
 	return false
@@ -108,7 +113,8 @@ func (t *Tables) Prune(classes []string) {
 // sources are never read: what runs is the image, and what her host reads of her words is her port's rows.
 func TablesOf(rules []string, director, ontology string) (*Tables, error) {
 	t := &Tables{Applying: map[[2]string]bool{}, Mild: map[[2]string]bool{}, Lasting: map[[2]string]bool{}, Allowed: map[[3]string]bool{},
-		Binds: map[string]bool{}, Hints: map[string]bool{}, Classes: map[string]bool{}, Preds: map[string]bool{}, Above: map[string]string{}}
+		Binds: map[string]bool{}, Hints: map[string]bool{}, Classes: map[string]bool{}, Preds: map[string]bool{}, Above: map[string]string{},
+		Judged: map[string]bool{}}
 	for _, name := range rules {
 		rule, b, ok := dagent.ParseFired(name)
 		if !ok || !ofOntology(rule) {
@@ -128,6 +134,11 @@ func TablesOf(rules []string, director, ontology string) (*Tables, error) {
 			t.Binds[b["M"]], t.Classes[b["K"]] = true, true
 		case "only_hint":
 			t.Hints[b["M"]], t.Classes[b["K"]] = true, true
+		case "unjudged":
+			if b["K"] == "" {
+				return nil, fmt.Errorf("the director's image has a rule unjudged that names no class (%s)", name)
+			}
+			t.Judged[b["K"]] = true
 		}
 	}
 	if len(t.Classes) == 0 || len(t.Applying) == 0 {

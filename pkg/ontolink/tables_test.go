@@ -100,3 +100,36 @@ func TestADirectorsOwnClockIsNotHers(t *testing.T) {
 		}
 	}
 }
+
+// Which classes are judged before her director is her composition's to say, and her link reads it from the director's
+// image as it reads who may do what: the ground instances of her rule unjudged. CONTROL: a composition without the
+// unit has none, and its other tables are as they were.
+func TestTheJudgedClassesAreTheImages(t *testing.T) {
+	r := newRig(t)
+	onto := filepath.Join(r.src, "ontology")
+	names := r.ruleNames()
+	plain, err := TablesOf(names, r.dir.Dir, onto)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plain.Judged == nil || len(plain.Judged) != 0 {
+		t.Fatalf("CONTROL: a composition that judges nothing: %v", plain.Judged)
+	}
+	tb, err := TablesOf(append(slices.Clone(names), "unjudged[K=heating]", "unjudged[K=cooling]", "judged[K=music]", "unjudged_too[K=lighting]"), r.dir.Dir, onto)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tb.Judged) != 2 || !tb.Judged["heating"] || !tb.Judged["cooling"] {
+		t.Errorf("the judged classes: %v", tb.Judged)
+	}
+	if len(tb.Applying) != len(plain.Applying) || len(tb.Allowed) != len(plain.Allowed) || len(tb.Classes) != len(plain.Classes) || len(tb.Binds) != len(plain.Binds) {
+		t.Error("the rule moved another table")
+	}
+	if !ofOntology("unjudged") || ofOntology("judged") {
+		t.Error("which rules the tables are read from")
+	}
+	// the rule under another variable's name: refused aloud, never read as a composition that judges nothing
+	if _, err := TablesOf(append(slices.Clone(names), "unjudged[J=heating]"), r.dir.Dir, onto); err == nil || !strings.Contains(err.Error(), "names no class") {
+		t.Errorf("a rule unjudged that names no class: %v", err)
+	}
+}
