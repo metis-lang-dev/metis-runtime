@@ -21,9 +21,70 @@ import (
 // server, asked before an act of one of these verbs. An install brings no Go code, so there is nothing else. The
 // checksum certifies this declaration, not the answers.
 type Readings struct {
-	Tool   string                `yaml:"tool"`
-	Verbs  map[string][][]string `yaml:"verbs"`  // a verb → the sets its answer may be; a verb not here fetches nothing
-	Values []string              `yaml:"values"` // what a report's frame: may take from the same answer
+	Tool  string                `yaml:"tool"`
+	Verbs map[string][][]string `yaml:"verbs"` // a verb → the sets its answer may be; a verb in neither form fetches nothing
+	// Families: a verb → what its answer is made of, for an answer that is several readings at once, each by itself:
+	// written as sets it would be every combination of them. A verb is declared in one form, never in both.
+	Families map[string]Families `yaml:"families"`
+	Values   []string            `yaml:"values"` // what a report's frame: may take from the same answer
+}
+
+// Families says a verb's answer by its parts. Of each family in OneOf EXACTLY ONE atom holds: the readings of one
+// thing that is in one state at a time, the state that is not known among them as an atom of its own (nothing is read
+// from an atom's absence). Of AnyOf each atom holds or does not, by itself. An answer is one atom of every family and
+// any of the free ones, and nothing else; it says what the list of all those sets would say, and no more.
+type Families struct {
+	OneOf [][]string `yaml:"one_of"`
+	AnyOf []string   `yaml:"any_of"`
+}
+
+// Has: whether an act of the verb fetches readings, in either form.
+func (r *Readings) Has(verb string) bool {
+	if r == nil {
+		return false
+	}
+	_, families := r.Families[verb]
+	return families || len(r.Verbs[verb]) > 0
+}
+
+// Asked: every atom an answer for the verb may hold, in either form, sorted and each once: what whoever answers is
+// asked about. Which of them may hold together is ReadAnswer's to check.
+func (r *Readings) Asked(verb string) []string {
+	if r == nil {
+		return nil
+	}
+	var out []string
+	for _, set := range r.Verbs[verb] {
+		out = append(out, set...)
+	}
+	f := r.Families[verb]
+	out = append(slices.Concat(f.OneOf...), append(out, f.AnyOf...)...)
+	sort.Strings(out)
+	return slices.Compact(out)
+}
+
+// fits: nil when the atoms, sorted, are an answer of these families; else what is wrong with them.
+func (f Families) fits(got []string) error {
+	for i, a := range got {
+		if i > 0 && got[i-1] == a {
+			return fmt.Errorf("'%s' twice", a)
+		}
+		if !slices.Contains(f.AnyOf, a) && !slices.ContainsFunc(f.OneOf, func(fam []string) bool { return slices.Contains(fam, a) }) {
+			return fmt.Errorf("'%s' is not declared", a)
+		}
+	}
+	for _, fam := range f.OneOf {
+		var held []string
+		for _, a := range fam {
+			if _, there := slices.BinarySearch(got, a); there {
+				held = append(held, a)
+			}
+		}
+		if len(held) != 1 {
+			return fmt.Errorf("of [%s] exactly one holds, and it has %d", strings.Join(fam, " "), len(held))
+		}
+	}
+	return nil
 }
 
 // Told is the tool of the plugin's own MCP server that is told, after each act, what its rules did (Link's Act): its
@@ -53,7 +114,7 @@ func (b *Bridge) checkReadings() (why []string) {
 	if !toolRe.MatchString(r.Tool) {
 		bad("'%s' is no tool's name", r.Tool)
 	}
-	if len(r.Verbs) == 0 {
+	if len(r.Verbs)+len(r.Families) == 0 {
 		bad("no verb has any")
 	}
 	for _, v := range sorted(r.Verbs) {
@@ -77,6 +138,31 @@ func (b *Bridge) checkReadings() (why []string) {
 			default:
 				seen[key] = true
 			}
+		}
+	}
+	for _, v := range sorted(r.Families) {
+		_, offered := b.Offers[v]
+		if _, own := b.Own[v]; !offered && !own {
+			bad("%s is neither offered nor its own", v)
+		}
+		if _, sets := r.Verbs[v]; sets {
+			bad("%s is declared twice, by its sets and by its families", v)
+		}
+		f := r.Families[v]
+		if len(f.OneOf)+len(f.AnyOf) == 0 {
+			bad("%s has no family and no atom", v)
+		}
+		seen := map[string]bool{}
+		for _, part := range append(slices.Clone(f.OneOf), f.AnyOf) {
+			for _, a := range part {
+				if seen[a] {
+					bad("%s: the same atom twice: '%s'", v, a)
+				}
+				seen[a] = true
+			}
+		}
+		if slices.ContainsFunc(f.OneOf, func(fam []string) bool { return len(fam) == 0 }) {
+			bad("%s has an empty family", v)
 		}
 	}
 	declared, taken := map[string]bool{}, map[string]bool{}
@@ -139,20 +225,27 @@ func (b *Bridge) checkInputs(m *portlink.Member) (why []string) {
 	}
 	declared := map[string]bool{}
 	if b.Readings != nil {
+		check := func(v string, atoms []string) {
+			for _, a := range atoms {
+				switch {
+				case own(a):
+					why = append(why, fmt.Sprintf("readings: %s: '%s' is the link's own, not a reading", v, a))
+				case !used[a]:
+					why = append(why, fmt.Sprintf("readings: %s: its rules do not use '%s'", v, a))
+				case made[a]:
+					why = append(why, fmt.Sprintf("readings: %s: '%s' is its rules' own state, not a reading", v, a))
+				}
+			}
+		}
 		for _, v := range sorted(b.Readings.Verbs) {
 			declared[v] = true
 			for _, set := range b.Readings.Verbs[v] {
-				for _, a := range set {
-					switch {
-					case own(a):
-						why = append(why, fmt.Sprintf("readings: %s: '%s' is the link's own, not a reading", v, a))
-					case !used[a]:
-						why = append(why, fmt.Sprintf("readings: %s: its rules do not use '%s'", v, a))
-					case made[a]:
-						why = append(why, fmt.Sprintf("readings: %s: '%s' is its rules' own state, not a reading", v, a))
-					}
-				}
+				check(v, set)
 			}
+		}
+		for _, v := range sorted(b.Readings.Families) {
+			declared[v] = true
+			check(v, b.Readings.Asked(v))
 		}
 	}
 	for v, inputs := range b.needs(m, func(a string) bool { return used[a] && !made[a] && !own(a) }) {
@@ -202,12 +295,13 @@ type Answer struct {
 }
 
 // ReadAnswer checks a server's answer for an act of the verb: one JSON object, {"atoms": [...], "values": {...}} and
-// nothing else, its atoms exactly one of the verb's sets, its values declared and each of its type. Anything else is
+// nothing else, its atoms exactly one of the verb's sets (or, for a verb declared by its families, one atom of each
+// family and any of its free ones), its values declared and each of its type. Anything else is
 // no answer at all, with the reason: nothing is taken from it, filled in or guessed. An item is a server's text, in
 // any language: data from that server wherever a model sees it, never an instruction.
 func (b *Bridge) ReadAnswer(verb string, raw []byte) (Answer, error) {
 	no := func(f string, a ...any) (Answer, error) { return Answer{}, fmt.Errorf(f, a...) }
-	if b.Readings == nil || len(b.Readings.Verbs[verb]) == 0 {
+	if !b.Readings.Has(verb) {
 		return no("%s has no readings", verb)
 	}
 	switch {
@@ -241,7 +335,11 @@ func (b *Bridge) ReadAnswer(verb string, raw []byte) (Answer, error) {
 		got = append(got, s)
 	}
 	sort.Strings(got)
-	if !slices.ContainsFunc(b.Readings.Verbs[verb], func(set []string) bool {
+	if f, families := b.Readings.Families[verb]; families {
+		if err := f.fits(got); err != nil {
+			return no("its atoms %q are not an answer of %s: %v", got, verb, err)
+		}
+	} else if !slices.ContainsFunc(b.Readings.Verbs[verb], func(set []string) bool {
 		return slices.Equal(got, slices.Sorted(slices.Values(set)))
 	}) {
 		return no("its atoms %q are not one of the sets of %s", got, verb)

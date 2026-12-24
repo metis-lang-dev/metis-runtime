@@ -307,3 +307,146 @@ func TestAnItemHidesNothing(t *testing.T) {
 		}
 	}
 }
+
+// A verb's answer said by its families says what the list of every such set would say, and no more: over every
+// subset of the atoms, the two forms take the same answers. CONTROL: both forms take some and refuse some.
+func TestFamiliesSayWhatTheirSetsWouldSay(t *testing.T) {
+	one := [][]string{{"state(a)", "state(b)", "state(unknown)"}, {"about(x)", "about(y)"}}
+	any := []string{"there(p)", "there(q)"}
+	var sets [][]string
+	for _, s := range one[0] {
+		for _, a := range one[1] {
+			for free := 0; free < 1<<len(any); free++ {
+				set := []string{s, a}
+				for i, f := range any {
+					if free&(1<<i) != 0 {
+						set = append(set, f)
+					}
+				}
+				sets = append(sets, set)
+			}
+		}
+	}
+	byFamilies := &Bridge{Readings: &Readings{Tool: "t", Families: map[string]Families{"ASK": {OneOf: one, AnyOf: any}}}}
+	bySets := &Bridge{Readings: &Readings{Tool: "t", Verbs: map[string][][]string{"ASK": sets}}}
+	all := byFamilies.Readings.Asked("ASK")
+	if len(all) != 7 || !slices.Equal(all, bySets.Readings.Asked("ASK")) || !slices.IsSorted(all) {
+		t.Fatalf("what is asked: %q and %q", all, bySets.Readings.Asked("ASK"))
+	}
+	taken := 0
+	for pick := 0; pick < 1<<len(all); pick++ {
+		atoms := []string{}
+		for i, a := range all {
+			if pick&(1<<i) != 0 {
+				atoms = append(atoms, `"`+a+`"`)
+			}
+		}
+		slices.Reverse(atoms) // an answer's order is its server's
+		raw := []byte(`{"atoms": [` + strings.Join(atoms, ", ") + `]}`)
+		f, errF := byFamilies.ReadAnswer("ASK", raw)
+		s, errS := bySets.ReadAnswer("ASK", raw)
+		if (errF == nil) != (errS == nil) || !slices.Equal(f.Atoms, s.Atoms) {
+			t.Errorf("%s: by families %q %v, by sets %q %v", raw, f.Atoms, errF, s.Atoms, errS)
+		}
+		if errF == nil {
+			taken++
+		}
+	}
+	if taken != len(sets) || taken != 24 {
+		t.Errorf("CONTROL: %d of the 128 answers taken, and there are %d sets", taken, len(sets))
+	}
+	for what, raw := range map[string]string{
+		"none of a family":      `{"atoms": ["about(x)"]}`,
+		"two of a family":       `{"atoms": ["state(a)", "state(b)", "about(x)"]}`,
+		"an atom twice":         `{"atoms": ["state(a)", "about(x)", "about(x)"]}`,
+		"a free atom twice":     `{"atoms": ["state(a)", "about(x)", "there(p)", "there(p)"]}`,
+		"an atom not declared":  `{"atoms": ["state(a)", "about(x)", "there(r)"]}`,
+		"nothing":               `{"atoms": []}`,
+		"another object beside": `{"atoms": ["state(a)", "about(x)"], "note": 1}`,
+		"a value not declared":  `{"atoms": ["state(a)", "about(x)"], "values": {"item": "x"}}`,
+	} {
+		if a, err := byFamilies.ReadAnswer("ASK", []byte(raw)); err == nil || a.Atoms != nil {
+			t.Errorf("%s was taken: %s", what, raw)
+		}
+	}
+	// free atoms alone: nothing of them holding is an answer, and it says so in words: an empty list, never no list
+	free := &Bridge{Readings: &Readings{Tool: "t", Families: map[string]Families{"ASK": {AnyOf: any}}}}
+	if a, err := free.ReadAnswer("ASK", []byte(`{"atoms": []}`)); err != nil || len(a.Atoms) != 0 {
+		t.Errorf("free atoms, none holding: %+v %v", a, err)
+	}
+	if _, err := free.ReadAnswer("ASK", []byte(`{}`)); err == nil {
+		t.Error("an answer without atoms was taken")
+	}
+	var none *Readings
+	if none.Has("ASK") || none.Asked("ASK") != nil || !byFamilies.Readings.Has("ASK") || byFamilies.Readings.Has("ask") || !bySets.Readings.Has("ASK") {
+		t.Error("Has, or Asked of no readings")
+	}
+	if _, err := byFamilies.ReadAnswer("OTHER", []byte(`{"atoms": ["state(a)", "about(x)"]}`)); err == nil {
+		t.Error("taken for a verb with no readings")
+	}
+}
+
+// A package may declare a verb's readings by its families, and the declaration is checked against its rules as a
+// set's is. CONTROL: the kitchen with NEXT so declared loads.
+func TestFamiliesThatDoNotFitAreRefused(t *testing.T) {
+	r := newRig(t)
+	const next, values = `    NEXT: [["step_is(work)"], ["step_is(wait)"], ["step_is(last)"]]` + "\n", "  values: [minutes, item, step]"
+	load := func(families string, more ...string) error {
+		t.Helper()
+		k := kitchenPackage(t)
+		f := filepath.Join(k.Dir, "host.yaml")
+		x, err := os.ReadFile(f)
+		if err != nil || !strings.Contains(string(x), next) || !strings.Contains(string(x), values) {
+			t.Fatalf("its host.yaml is not as this test reads it: %v", err)
+		}
+		s := strings.Replace(strings.Replace(string(x), next, "", 1), values, "  families:\n"+families+"\n"+values, 1)
+		for i := 0; i+1 < len(more); i += 2 {
+			if !strings.Contains(s, more[i]) {
+				t.Fatalf("its host.yaml has no %q", more[i])
+			}
+			s = strings.Replace(s, more[i], more[i+1], 1)
+		}
+		os.WriteFile(f, []byte(s), 0o644)
+		if k.SHA256, err = Digest(k); err != nil {
+			t.Fatal(err)
+		}
+		p, err := Load(r.T, k)
+		if err == nil {
+			defer p.M.Close()
+			if !p.Bridge.Readings.Has("NEXT") || !p.Bridge.Readings.Has("COOK") || p.Bridge.Readings.Has("STOP") {
+				t.Error("which verbs have readings")
+			}
+		}
+		return err
+	}
+	steps := `["step_is(work)", "step_is(wait)", "step_is(last)"]`
+	if err := load("    NEXT: {one_of: [" + steps + "]}"); err != nil {
+		t.Fatal("CONTROL: ", err)
+	}
+	if err := load(`    NEXT: {one_of: [["step_is(work)", "step_is(wait)"]], any_of: ["step_is(last)"]}`); err != nil {
+		t.Error("CONTROL, a family and a free atom: ", err)
+	}
+	if err := load(`    NEXT: {any_of: `+steps+`}`+"\n    COOK: {one_of: [[laid_out, lacking_some]], any_of: [supplies]}",
+		"    COOK: [[laid_out, supplies], [lacking_some]]\n", "", "  verbs:\n", ""); err != nil {
+		t.Error("CONTROL, every verb by its families and none by sets: ", err)
+	}
+	for what, c := range map[string][2]string{
+		"a verb it has not":        {"    NEXT: {one_of: [" + steps + "]}\n    DANCE: {any_of: [laid_out]}", "DANCE is neither"},
+		"in both forms":            {"    NEXT: {one_of: [" + steps + "]}\n    COOK: {any_of: [laid_out]}", "COOK is declared twice"},
+		"nothing in it":            {"    NEXT: {}", "NEXT has no family and no atom"},
+		"an empty family":          {"    NEXT: {one_of: [" + steps + ", []]}", "empty family"},
+		"an atom twice in one":     {`    NEXT: {one_of: [["step_is(work)", "step_is(work)", "step_is(wait)", "step_is(last)"]]}`, "same atom twice: 'step_is(work)'"},
+		"an atom in two families":  {`    NEXT: {one_of: [` + steps + `, ["step_is(work)"]]}`, "same atom twice: 'step_is(work)'"},
+		"in a family and free":     {`    NEXT: {one_of: [` + steps + `], any_of: ["step_is(last)"]}`, "same atom twice: 'step_is(last)'"},
+		"an atom no rule uses":     {`    NEXT: {one_of: [` + steps + `], any_of: [moon]}`, "do not use 'moon'"},
+		"its state, that it makes": {`    NEXT: {one_of: [` + steps + `], any_of: ["phase(under_way)"]}`, "own state"},
+		"a command":                {`    NEXT: {one_of: [` + steps + `], any_of: ["cmd(stop)"]}`, "link's own"},
+		"a report":                 {`    NEXT: {one_of: [` + steps + `, [completed]]}`, "link's own"},
+		"a key it has not":         {"    NEXT: {one_of: [" + steps + "], some_of: [laid_out]}", "some_of"},
+		"NEXT in neither form":     {"    {}", "NEXT: its rules read"},
+	} {
+		if err := load(c[0]); err == nil || !strings.Contains(err.Error(), c[1]) {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+}
