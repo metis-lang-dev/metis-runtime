@@ -127,3 +127,44 @@ func TestNotKnownIsAPersonsToTakeBack(t *testing.T) {
 		}
 	}
 }
+
+// A person's deed that was sent and then confirmed by a reading is kept once, not once at each of the two (claudia,
+// s-9421bfa0 step 6, real processes: one play of the radio stood twice in what her host keeps). Kept twice, a second
+// withdrawal took back what the first had taken back already. CONTROL: a deed confirmed at once is kept once too.
+func TestSentAndConfirmedIsKeptOnce(t *testing.T) {
+	end := Frame{"number": "1", "force": "withdrawal"}
+	for _, sentFirst := range []bool{true, false} {
+		r := newRig(t)
+		set, o, err := r.Ask("owner", "timers", "SET", Frame{"minutes": "10"})
+		r.control("a timer is set at the owner's request", err == nil && o.Status == "admitted")
+		if sentFirst {
+			r.Done(set, Outcome{Status: "sent"})
+			r.Confirmed(set)
+		} else {
+			r.Done(set, Outcome{Status: "confirmed"})
+		}
+		if ds := r.DoneDeeds(); len(ds) != 1 {
+			t.Errorf("sent first %v: %d deeds kept after one deed, want 1: %+v", sentFirst, len(ds), ds)
+		}
+		back, o, err := r.Ask("owner", "timers", "CANCEL", end)
+		if err != nil || o.Status != "admitted" {
+			t.Fatalf("sent first %v: the withdrawal: %+v %v", sentFirst, o, err)
+		}
+		r.Done(back, Outcome{Status: "confirmed"}) // the taking back is done at once, as a radio's stop is
+		if _, o, _ := r.Ask("owner", "timers", "CANCEL", end); o.Status != "declined" || o.Reason != "left" {
+			t.Errorf("sent first %v: taken back once, a second withdrawal was let through: %+v", sentFirst, o)
+		}
+		// and the withdrawal's own deed, sent and then confirmed, is kept once as well
+		again, o, _ := r.Ask("owner", "timers", "SET", Frame{"minutes": "10"})
+		r.control("a timer is set again", o.Status == "admitted")
+		r.Done(again, Outcome{Status: "confirmed"})
+		back, o, _ = r.Ask("owner", "timers", "CANCEL", end)
+		r.control("the second timer's withdrawal is admitted", o.Status == "admitted")
+		before := len(r.DoneDeeds())
+		r.Done(back, Outcome{Status: "sent"})
+		r.Confirmed(back)
+		if n := len(r.DoneDeeds()) - before; n != 1 {
+			t.Errorf("sent first %v: a withdrawal sent and confirmed added %d deeds, want 1: %+v", sentFirst, n, r.DoneDeeds())
+		}
+	}
+}

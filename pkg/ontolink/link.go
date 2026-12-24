@@ -952,7 +952,9 @@ func (l *Link) happened(tk *ticket, cause string) error {
 			l.procs[tk.Proc] = p
 		}
 	}
-	l.didIt(tk)
+	if !tk.sent { // a sent one was kept when it was sent: each deed is theirs to take back once
+		l.didIt(tk)
+	}
 	_, err := l.tell(tk.f.with("for", tk.Proc), cause, fmt.Sprintf("noted(%s,%s)", tk.Deed, tk.Class))
 	return err
 }
