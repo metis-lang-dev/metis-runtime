@@ -32,6 +32,9 @@ type WorldKind struct {
 	Handles func(root string) (kinds []string, order, words map[string][]string, ok bool)
 	// Packages are the domain's packages: what the composition host serves when the embedding names none
 	Packages []string
+	// Place: the world's word for the place it is, in the sentences a model reads of its tools ("Ask the home's rule
+	// engine"). Empty: "home".
+	Place string
 }
 
 var (
@@ -52,6 +55,14 @@ func Kind() WorldKind {
 	kindMu.Lock()
 	defer kindMu.Unlock()
 	return kind
+}
+
+// PlaceWord is the registered world's word for its place; "home" when it says none, or when none is registered.
+func PlaceWord() string {
+	if p := Kind().Place; p != "" {
+		return p
+	}
+	return "home"
 }
 
 // ErrNoWorld: no kind of world is registered; the packages run on their own hosts.

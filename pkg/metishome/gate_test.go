@@ -7,6 +7,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/metis-lang-dev/metis-runtime/internal/host"
 )
 
 type fakeGate struct {
@@ -449,5 +451,23 @@ func TestAServiceThatCannotMakeItsGateDoesNotOpen(t *testing.T) {
 	}
 	if s, err := open(Options{GateOf: of, Gate: &fakeGate{ask: pass}}); err == nil || s != nil || made || !strings.Contains(err.Error(), "both") {
 		t.Errorf("with both: %v, opened %v, made %v", err, s != nil, made)
+	}
+}
+
+// ... and the sentence of that end names the place by the registered world's word, as its tools do.
+func TestABusyEndNamesThePlaceByTheWorldsWord(t *testing.T) {
+	g := &busyGate{fakeGate: fakeGate{ask: pass}, n: 1 << 30}
+	s, _, _ := gated(t, g)
+	kind := host.Kind()
+	kind.Place = "boat"
+	withKind(t, kind)
+	out := make(chan Outcome, 1)
+	go func() { out <- on(s, "owner", 20*time.Second) }()
+	waitFor(t, func() bool { s.mu.Lock(); defer s.mu.Unlock(); return len(s.waiting) == 1 })
+	for i := 0; i < GateBeats; i++ {
+		s.Beat()
+	}
+	if o := <-out; o.Status != "busy" || !strings.Contains(o.Text, "busy with something else in the boat.") || strings.Contains(o.Text, "home") {
+		t.Errorf("%+v", o)
 	}
 }

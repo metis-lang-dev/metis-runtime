@@ -225,8 +225,8 @@ func toolFor(dir, pkg, root string) (Tool, error) {
 	}
 	return Tool{Type: "function", Function: ToolFunction{
 		Name: "home_" + pkg,
-		Description: fmt.Sprintf("Ask the home's rule engine (package %s) to act or answer: %s. "+
-			"The rules decide; the result is their outcome.", pkg, line),
+		Description: fmt.Sprintf("Ask the %s's rule engine (package %s) to act or answer: %s. "+
+			"The rules decide; the result is their outcome.", host.PlaceWord(), pkg, line),
 		Parameters: map[string]any{"type": "object", "properties": props, "required": []any{"intent"}},
 	}}, nil
 }

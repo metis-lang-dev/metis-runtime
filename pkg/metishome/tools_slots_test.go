@@ -129,3 +129,40 @@ func TestACardsHandlesOfAType(t *testing.T) {
 var noneOfAKind = host.WorldKind{Name: "stub", Handles: func(string) ([]string, map[string][]string, map[string][]string, bool) {
 	return []string{"light", "room"}, map[string][]string{"light": {}, "room": {}}, map[string][]string{}, true
 }}
+
+// What a model reads of a tool, and when the director stayed busy, names the place by the registered world's own word
+// for it; a world that says none, and no world at all, is a home as before.
+func TestTheToolsSentencesNameThePlaceByTheWorldsWord(t *testing.T) {
+	dir := t.TempDir()
+	spec := "verbs:\n  - {verb: COOK, meaning: start cooking a recipe}\nslots:\n  recipe: string\n"
+	if err := os.WriteFile(filepath.Join(dir, "intent.yaml"), []byte(spec), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	says := func() string {
+		tool, err := ToolForDir(dir, "kitchen")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tool.Function.Name != "home_kitchen" {
+			t.Fatalf("the tool's name is not the place's to change: %q", tool.Function.Name)
+		}
+		return tool.Function.Description
+	}
+	const asBefore = "Ask the home's rule engine (package kitchen) to act or answer: "
+	withKind(t, host.WorldKind{})
+	if d := says(); !strings.HasPrefix(d, asBefore) || gateBusy() != GateBusy {
+		t.Errorf("no world registered: %q, busy %q", d, gateBusy())
+	}
+	withKind(t, host.WorldKind{Name: "a world that says no word"})
+	if d := says(); !strings.HasPrefix(d, asBefore) || gateBusy() != GateBusy {
+		t.Errorf("a world with no word for its place: %q, busy %q", d, gateBusy())
+	}
+	withKind(t, host.WorldKind{Name: "boat", Place: "boat"})
+	if d := says(); !strings.HasPrefix(d, "Ask the boat's rule engine (package kitchen) to act or answer: ") || strings.Contains(d, "home") {
+		t.Errorf("a boat: %q", d)
+	}
+	if b := gateBusy(); !strings.Contains(b, "busy with something else in the boat.") || strings.Contains(b, "home") ||
+		len(b) != len(GateBusy) {
+		t.Errorf("busy, on a boat: %q", b)
+	}
+}

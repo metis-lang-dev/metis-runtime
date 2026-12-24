@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
+	"github.com/metis-lang-dev/metis-runtime/internal/host"
 	"github.com/metis-lang-dev/metis-runtime/pkg/dagent"
 )
 
@@ -171,8 +173,13 @@ type DirectorGate interface {
 // not seconds, so that a replay ends the same. Then it ends as "busy": nothing was done, and nothing refused it.
 var GateBeats = 10
 
-// GateBusy is what the model is told when the director stayed busy.
+// GateBusy is what the model is told when the director stayed busy, in a world that says no word for its place.
 const GateBusy = "Nothing was done: the part of me that checks a request is busy with something else in the home. It was not refused and nothing failed. Say 'in a moment', and you may ask for it once more."
+
+// gateBusy: GateBusy with the registered world's word for its place.
+func gateBusy() string {
+	return strings.Replace(GateBusy, "in the home.", "in the "+host.PlaceWord()+".", 1)
+}
 
 type waits struct {
 	q     Request
@@ -203,7 +210,7 @@ func (s *Service) askWaiting() {
 			continue
 		case busy:
 			s.gateRow("busy", w.q, fmt.Sprintf("for %d beats", w.beats))
-			o = &Outcome{Status: "busy", Text: GateBusy}
+			o = &Outcome{Status: "busy", Text: gateBusy()}
 		case o == nil:
 			s.send(w.q, w.out)
 			continue
