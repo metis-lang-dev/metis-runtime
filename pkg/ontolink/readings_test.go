@@ -99,6 +99,49 @@ func TestReadingsThatDoNotFitAreRefused(t *testing.T) {
 	}
 }
 
+// A host.yaml may say `judges:`, a declaration for the plugin's host alone: the link takes the key, reads none of it,
+// and reads the rest as before. CONTROLS: a key beside it that nobody knows is refused, and so is what `readings:`
+// says wrongly in a file that has `judges:`.
+func TestJudgesIsTheHostsAndTheLinkReadsNoneOfIt(t *testing.T) {
+	r := newRig(t)
+	load := func(from, to string) (*Bridge, error) {
+		t.Helper()
+		k := kitchenPackage(t)
+		f := filepath.Join(k.Dir, "host.yaml")
+		x, err := os.ReadFile(f)
+		if err != nil || !strings.Contains(string(x), from) {
+			t.Fatalf("its host.yaml has no %q: %v", from, err)
+		}
+		os.WriteFile(f, []byte(strings.Replace(string(x), from, to, 1)), 0o644)
+		if k.SHA256, err = Digest(k); err != nil {
+			t.Fatal(err)
+		}
+		p, err := Load(r.T, k)
+		if err != nil {
+			return nil, err
+		}
+		defer p.M.Close()
+		return p.Bridge, nil
+	}
+	judges := "judges:\n  verb: KITCHEN_JUDGE\n  go_on: propose\n  classes: [cooking]\n  things:\n    - {plugin: oven, thing: left, as: hob}\n  a_word_of_tomorrow: [1, {two: 3}]\n"
+	b, err := load("readings:", judges+"readings:")
+	if err != nil {
+		t.Fatalf("a host.yaml that says judges: %v", err)
+	}
+	if b.Readings == nil || b.Readings.Tool != "kitchen_readings" {
+		t.Errorf("its readings beside judges: %+v", b.Readings)
+	}
+	if _, err := load("readings:", "judges: just a word\nreadings:"); err != nil {
+		t.Errorf("judges of another shape is the host's to refuse, not the link's: %v", err)
+	}
+	if _, err := load("readings:", judges+"judge: {}\nreadings:"); err == nil || !strings.Contains(err.Error(), "judge") {
+		t.Errorf("CONTROL, a key nobody knows beside judges: %v", err)
+	}
+	if _, err := load("readings:\n  tool: kitchen_readings", "judges: {verb: X}\nreadings:\n  tool: other/server"); err == nil || !strings.Contains(err.Error(), "no tool's name") {
+		t.Errorf("CONTROL, readings said wrongly in a file with judges: %v", err)
+	}
+}
+
 func TestAServersAnswerIsExactOrNone(t *testing.T) {
 	b := &Bridge{Readings: &Readings{Tool: "t", Values: []string{"minutes", "item", "step"}, Verbs: map[string][][]string{
 		"COOK": {{"laid_out", "supplies"}, {"lacking_some"}}, "NEXT": {{"step_is(wait)"}}}}}

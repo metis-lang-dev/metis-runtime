@@ -533,6 +533,11 @@ func intentOf(dir string) (verbs, slots map[string]bool, err error) {
 type Host struct {
 	Readings *Readings `yaml:"readings"`
 	Told     *Told     `yaml:"told"`
+	// Judges: a declaration for the plugin's host alone (a step of the host's own before her director: which
+	// classes' deeds this package is asked about first). The link takes the key and reads none of it: its form is
+	// the host's, which reads it from the same file and refuses what it cannot read. Every other key the link does
+	// not know is refused, as before.
+	Judges yaml.Node `yaml:"judges"`
 }
 
 // ReadDomain reads what a domain says of itself: its port's rows (port.rows, written by `metisc --rows port.llp`), its
